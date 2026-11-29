@@ -2,40 +2,53 @@
 #define __Motors_H
 #include "stm32f4xx_hal.h"                  // Device header
 
-#define Motor1_PID_KP        680.0f
-#define Motor1_PID_KI        0.25f
-#define Motor1_PID_KD        0.0f
-#define Motor1_PID_MAX_OUT   999.0f
-#define Motor1_PID_MAX_IOUT  200.0f
+#define Motor1_SPEED_PID_KP        700.0f
+#define Motor1_SPEED_PID_KI        10.0f
+#define Motor1_SPEED_PID_KD        0.0f
+#define Motor1_SPEED_PID_MAX_OUT   999.0f
+#define Motor1_SPEED_PID_MAX_IOUT  200.0f
 
-#define Motor2_PID_KP        680.0f
-#define Motor2_PID_KI        0.3f
-#define Motor2_PID_KD        0.0f
-#define Motor2_PID_MAX_OUT   999.0f
-#define Motor2_PID_MAX_IOUT  200.0f
+#define Motor1_POS_PID_KP        20.0f
+#define Motor1_POS_PID_KI        0.0000f
+#define Motor1_POS_PID_KD        0.0f
+#define Motor1_POS_PID_MAX_OUT   10.0f
+#define Motor1_POS_PID_MAX_IOUT  1.0f
 
-#define Motor3_PID_KP        0.0f
-#define Motor3_PID_KI        0.0f
-#define Motor3_PID_KD        0.0f
-#define Motor3_PID_MAX_OUT   2.0f
-#define Motor3_PID_MAX_IOUT  0.5f
+#define Motor2_SPEED_PID_KP        680.0f
+#define Motor2_SPEED_PID_KI        0.3f
+#define Motor2_SPEED_PID_KD        0.0f
+#define Motor2_SPEED_PID_MAX_OUT   999.0f
+#define Motor2_SPEED_PID_MAX_IOUT  200.0f
 
-#define Motor4_PID_KP        0.0f
-#define Motor4_PID_KI        0.0f
-#define Motor4_PID_KD        0.0f
-#define Motor4_PID_MAX_OUT   2.0f
-#define Motor4_PID_MAX_IOUT  0.5f
+#define Motor2_POS_PID_KP        680.0f
+#define Motor2_POS_PID_KI        0.3f
+#define Motor2_POS_PID_KD        0.0f
+#define Motor2_POS_PID_MAX_OUT   999.0f
+#define Motor2_POS_PID_MAX_IOUT  200.0f
 
-struct Kalman_Struct
-{
-	float Angle;
-    float PreAngle;
-    float P1;
-	float P;
-    float Q;
-    float K;
-	float R;
-};
+#define Motor3_SPEED_PID_KP        0.0f
+#define Motor3_SPEED_PID_KI        0.0f
+#define Motor3_SPEED_PID_KD        0.0f
+#define Motor3_SPEED_PID_MAX_OUT   2.0f
+#define Motor3_SPEED_PID_MAX_IOUT  0.5f
+
+#define Motor3_POS_PID_KP        0.0f
+#define Motor3_POS_PID_KI        0.0f
+#define Motor3_POS_PID_KD        0.0f
+#define Motor3_POS_PID_MAX_OUT   2.0f
+#define Motor3_POS_PID_MAX_IOUT  0.5f
+
+#define Motor4_SPEED_PID_KP        0.0f
+#define Motor4_SPEED_PID_KI        0.0f
+#define Motor4_SPEED_PID_KD        0.0f
+#define Motor4_SPEED_PID_MAX_OUT   2.0f
+#define Motor4_SPEED_PID_MAX_IOUT  0.5f
+
+#define Motor4_POS_PID_KP        0.0f
+#define Motor4_POS_PID_KI        0.0f
+#define Motor4_POS_PID_KD        0.0f
+#define Motor4_POS_PID_MAX_OUT   2.0f
+#define Motor4_POS_PID_MAX_IOUT  0.5f
 
 // ================= 第一层：硬件接口层 =================
 // 负责管理所有的物理引脚、定时器句柄
@@ -56,6 +69,8 @@ typedef struct {
 typedef struct {
     float target_speed;        // 目标速度（设定值）cm/s
     float current_speed;       // 当前速度（测量值）cm/s
+    float target_pos;        // 目标速度（设定值）cm
+    float current_pos;       // 当前速度（测量值）cm
     float current_rpm;       // 当前转速（测量值）r/min
     int16_t pwm_output;          // 当前PWM输出值
     
@@ -77,7 +92,6 @@ typedef struct
 
     float set;
     float fdb;
-	float aspeed[3];
 
     float out;
     float Pout;
@@ -92,7 +106,8 @@ typedef struct
 typedef struct {
     Motor_Hardware_t motor_hw;  // 包含硬件接口
     Motor_Status_t   motor_st;  // 包含状态数据
-    pid_type_def  motor_pid;// 包含控制算法
+    pid_type_def  motor_pos_pid;// 包含控制算法
+    pid_type_def  motor_speed_pid;// 包含控制算法
 } Motor_t;
 
 // 定义整车运动状态结构体

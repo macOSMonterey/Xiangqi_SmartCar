@@ -268,7 +268,7 @@ void ReadMotor(void *argument)
   Motors_Init();
   uint8_t i = 0;
   uint32_t tick = osKernelGetTickCount();
-  uint8_t T_ms = 20;
+  uint8_t T_ms = 10;
   /* Infinite loop */
   for (;;) {
     for (i = 0; i < 4; i++) {
@@ -292,10 +292,13 @@ void ReadMotor(void *argument)
 void Chassis(void *argument)
 {
   /* USER CODE BEGIN Chassis */
+  uint32_t tick = osKernelGetTickCount();
+  uint8_t T_ms = 10;
   /* Infinite loop */
   for (;;) {
-    // Chassis_Ctrl();
-    osDelay(20);
+    Chassis_Ctrl();
+    tick += pdMS_TO_TICKS(T_ms);
+    osDelayUntil(tick);
   }
   /* USER CODE END Chassis */
 }

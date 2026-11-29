@@ -5,12 +5,12 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "referee.h"
+#include <stdint.h>
+#include "filter.h"
 
+EMA1D_t EMA1D_D;
 Motor_t motor[4];
 Chassis_Speed_t Chassis_Move;
-
-struct Kalman_Struct Yaw;
-
  /**
   * @brief 限幅函数
   */
@@ -36,14 +36,14 @@ void STBY_2(uint8_t BitValue)
 	HAL_GPIO_WritePin(GPIOE,GPIO_PIN_8,(GPIO_PinState)BitValue);
 }
 
-void PID_Init(Motor_t *motor, float maxout, float max_iout, float kp, float ki, float kd)
+void PID_Init(pid_type_def *pid, float maxout, float max_iout, float kp, float ki, float kd)
 {
-    motor->motor_pid.Kp = kp;
-    motor->motor_pid.Ki = ki;
-    motor->motor_pid.Kd = kd;
-	motor->motor_pid.set = 0;
-    motor->motor_pid.max_iout = max_iout;
-    motor->motor_pid.max_out = maxout;
+    pid->Kp = kp;
+    pid->Ki = ki;
+    pid->Kd = kd;
+	pid->set = 0;
+    pid->max_iout = max_iout;
+    pid->max_out = maxout;
 }
 
 void Motors_Init(void)
@@ -82,11 +82,13 @@ void Motors_Init(void)
 	motor[3].motor_hw.htim_pwm=&htim12;
 	motor[3].motor_hw.pwm_channel=TIM_CHANNEL_2;
 
-	PID_Init(&motor[0],Motor1_PID_MAX_OUT, Motor1_PID_MAX_IOUT, Motor1_PID_KP, Motor1_PID_KI,Motor1_PID_KD);
-	PID_Init(&motor[1],Motor2_PID_MAX_OUT, Motor2_PID_MAX_IOUT, Motor2_PID_KP, Motor2_PID_KI,Motor2_PID_KD);
-	PID_Init(&motor[2],Motor3_PID_MAX_OUT, Motor3_PID_MAX_IOUT, Motor3_PID_KP, Motor3_PID_KI,Motor3_PID_KD);
-	PID_Init(&motor[3],Motor4_PID_MAX_OUT, Motor4_PID_MAX_IOUT, Motor4_PID_KP, Motor4_PID_KI,Motor4_PID_KD);
-	
+	PID_Init(&(motor[0].motor_speed_pid),Motor1_SPEED_PID_MAX_OUT, Motor1_SPEED_PID_MAX_IOUT, Motor1_SPEED_PID_KP, Motor1_SPEED_PID_KI,Motor1_SPEED_PID_KD);
+	PID_Init(&(motor[0].motor_pos_pid),Motor1_POS_PID_MAX_OUT, Motor1_POS_PID_MAX_IOUT, Motor1_POS_PID_KP, Motor1_POS_PID_KI,Motor1_SPEED_PID_KD);
+	PID_Init(&(motor[1].motor_speed_pid),Motor2_SPEED_PID_MAX_OUT, Motor2_SPEED_PID_MAX_IOUT, Motor2_SPEED_PID_KP, Motor2_SPEED_PID_KI,Motor2_SPEED_PID_KD);
+	PID_Init(&(motor[2].motor_speed_pid),Motor3_SPEED_PID_MAX_OUT, Motor3_SPEED_PID_MAX_IOUT, Motor3_SPEED_PID_KP, Motor3_SPEED_PID_KI,Motor3_SPEED_PID_KD);
+	PID_Init(&(motor[3].motor_speed_pid),Motor4_SPEED_PID_MAX_OUT, Motor4_SPEED_PID_MAX_IOUT, Motor4_SPEED_PID_KP, Motor4_SPEED_PID_KI,Motor4_SPEED_PID_KD);
+	ema_Init(&EMA1D_D,0.1, 0);
+
 	HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL); 
 	HAL_TIM_Encoder_Start(&htim2, TIM_CHANNEL_ALL); 
 	HAL_TIM_Encoder_Start(&htim3, TIM_CHANNEL_ALL); 
@@ -106,6 +108,7 @@ void PWM_SetCompare(Motor_t* motor)
 void Encoder_Get(Motor_t *motor)
 {
 	motor->motor_st.encoder_count = (int16_t)__HAL_TIM_GET_COUNTER(motor->motor_hw.htim_encoder);
+	motor->motor_st.current_pos+=motor->motor_st.encoder_count/4680.0*M_PI*0.06*100;
 	__HAL_TIM_SET_COUNTER(motor->motor_hw.htim_encoder, 0);
 }
 
@@ -122,7 +125,7 @@ void Encoder_to_Speed(Motor_t *motor,uint16_t T_ms)
 
 void Motor_Ctrl(Motor_t *motor)
 {
-	if(motor->motor_pid.out>0)
+	if(motor->motor_speed_pid.out>0)
 	{
 		HAL_GPIO_WritePin(motor->motor_hw.dir_port1,motor->motor_hw.dir_pin1,GPIO_PIN_SET);
 		HAL_GPIO_WritePin(motor->motor_hw.dir_port2,motor->motor_hw.dir_pin2,GPIO_PIN_RESET);
@@ -132,7 +135,7 @@ void Motor_Ctrl(Motor_t *motor)
 		HAL_GPIO_WritePin(motor->motor_hw.dir_port1,motor->motor_hw.dir_pin1,GPIO_PIN_RESET);
 		HAL_GPIO_WritePin(motor->motor_hw.dir_port2,motor->motor_hw.dir_pin2,GPIO_PIN_SET);
 	}
-	motor->motor_st.pwm_output=(uint16_t)round(fabs(motor->motor_pid.out));
+	motor->motor_st.pwm_output=(uint16_t)round(fabs(motor->motor_speed_pid.out));
 	PWM_SetCompare(motor);
 }
 
@@ -157,42 +160,38 @@ void Chassis_Kinematics(Chassis_Speed_t *speed, Motor_t *motor)
 	LimitMax(motor[3].motor_st.target_speed, 50);
 }
 
-void Kalman(struct Kalman_Struct *C)
+float PID_calc(pid_type_def *pid,float fdb,float set)
 {
-	C->P1=(C->P+C->Q);
-	C->K=C->P1/(C->P1+C->R);
-	C->Angle=(1-0.0025*C->K)*C->PreAngle;
-	C->P=(1-C->K)*C->P1;
-}
+    pid->error[2] = pid->error[1];
+    pid->error[1] = pid->error[0];
+	pid->fdb=fdb;
+	pid->set=set;
+    pid->error[0] = pid->set-pid->fdb;
 
-void PID_calc(Motor_t *motor)
-{
-    motor->motor_pid.aspeed[1] = motor->motor_pid.aspeed[0];
-    motor->motor_pid.aspeed[0] = motor->motor_st.current_speed;
-    motor->motor_pid.error[2] = motor->motor_pid.error[1];
-    motor->motor_pid.error[1] = motor->motor_pid.error[0];
-	motor->motor_pid.fdb=motor->motor_st.current_speed;
-	motor->motor_pid.set=motor->motor_st.target_speed;
-    motor->motor_pid.aspeed[2] = motor->motor_pid.aspeed[1] - motor->motor_pid.aspeed[0];
-    motor->motor_pid.error[0] = motor->motor_pid.set-motor->motor_pid.fdb;
-
-    motor->motor_pid.Pout = motor->motor_pid.Kp * motor->motor_pid.error[0];
-    motor->motor_pid.Iout += motor->motor_pid.Ki * motor->motor_pid.error[0];
-    motor->motor_pid.Dbuf[2] = motor->motor_pid.Dbuf[1];
-    motor->motor_pid.Dbuf[1] = motor->motor_pid.Dbuf[0];
-    motor->motor_pid.Dbuf[0] = (motor->motor_pid.error[0] - motor->motor_pid.error[1]);
-    motor->motor_pid.Dout = motor->motor_pid.Kd * motor->motor_pid.Dbuf[0];
-    LimitMax(motor->motor_pid.Iout, motor->motor_pid.max_iout);
-    motor->motor_pid.out = motor->motor_pid.Pout + motor->motor_pid.Iout + motor->motor_pid.Dout;
-    LimitMax(motor->motor_pid.out, motor->motor_pid.max_out);
+    pid->Pout = pid->Kp * pid->error[0];
+    pid->Iout += pid->Ki * pid->error[0];
+    pid->Dbuf[2] = pid->Dbuf[1];
+    pid->Dbuf[1] = pid->Dbuf[0];
+    pid->Dbuf[0] = ema_filter(&EMA1D_D, (pid->error[0] - pid->error[1]));
+    pid->Dout = pid->Kd * pid->Dbuf[0];
+    LimitMax(pid->Iout, pid->max_iout);
+    pid->out = pid->Pout + pid->Iout + pid->Dout;
+    LimitMax(pid->out, pid->max_out);
+	return pid->out;
 }
 
 void Chassis_Ctrl(void)
 {
-	//Get_REMOTE(&Chassis_Move.vx,);
-	Chassis_Kinematics(&Chassis_Move,motor);
-	for(uint8_t i=0;i<4;i++)
-	PID_calc(&motor[i]);
+	//Get_REMOTE(&Chassis_Move.vx,&Chassis_Move.vy,&Chassis_Move.vz);
+	//Chassis_Kinematics(&Chassis_Move,motor);
+	static uint32_t t=0;
+	t+=10;
+	for(uint8_t i=0;i<1;i++)
+	{
+		PID_calc(&(motor[i].motor_pos_pid),motor[i].motor_st.current_pos,-24*M_PI);
+		PID_calc(&(motor[i].motor_speed_pid),motor[i].motor_st.current_speed,motor[i].motor_pos_pid.out);
+	}
+	
 	for(uint8_t i=0;i<4;i++)
 	Motor_Ctrl(&motor[i]);
 }
