@@ -17,7 +17,6 @@ typedef struct
     float K;    // 卡尔曼增益
 } Kalman1D_t;
 /*
-float a_filter(int16_t Z);
 float ab_filter(int16_t Z);
 */
 void Kalman1D_Init(Kalman1D_t * const kf, float Q, float R, float init_x);

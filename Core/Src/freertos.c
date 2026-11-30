@@ -32,6 +32,7 @@
 #include "filter.h"
 #include "IMU.h"
 #include "math.h"
+#include "Decision.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -65,14 +66,14 @@ float cpu_usage;
 osThreadId_t ReadMotor_TaskHandle;
 const osThreadAttr_t ReadMotor_Task_attributes = {
   .name = "ReadMotor_Task",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for Chassis_Task */
 osThreadId_t Chassis_TaskHandle;
 const osThreadAttr_t Chassis_Task_attributes = {
   .name = "Chassis_Task",
-  .stack_size = 64 * 4,
+  .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for SerialParse_Task */
@@ -93,7 +94,7 @@ const osThreadAttr_t IMU_Task_attributes = {
 osThreadId_t MPUmeasure_TaskHandle;
 const osThreadAttr_t MPUmeasure_Task_attributes = {
   .name = "MPUmeasure_Task",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for Key_Task */
@@ -114,7 +115,14 @@ const osThreadAttr_t referee_task_attributes = {
 osThreadId_t cpu_monitor_taskHandle;
 const osThreadAttr_t cpu_monitor_task_attributes = {
   .name = "cpu_monitor_task",
-  .stack_size = 64 * 4,
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityLow,
+};
+/* Definitions for Decision_Task */
+osThreadId_t Decision_TaskHandle;
+const osThreadAttr_t Decision_Task_attributes = {
+  .name = "Decision_Task",
+  .stack_size = 128 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for SerialData */
@@ -146,6 +154,7 @@ void MPUmeasure(void *argument);
 void Key(void *argument);
 extern void referee_usart_task(void *argument);
 void cpu_monitor(void *argument);
+void Decision(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
@@ -245,6 +254,9 @@ void MX_FREERTOS_Init(void) {
   /* creation of cpu_monitor_task */
   cpu_monitor_taskHandle = osThreadNew(cpu_monitor, NULL, &cpu_monitor_task_attributes);
 
+  /* creation of Decision_Task */
+  Decision_TaskHandle = osThreadNew(Decision, NULL, &Decision_Task_attributes);
+
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
   /* USER CODE END RTOS_THREADS */
@@ -330,7 +342,7 @@ void SerialParse(void *argument)
 void IMU(void *argument)
 {
   /* USER CODE BEGIN IMU */
-   const TickType_t period = pdMS_TO_TICKS(10U);
+  const TickType_t period = pdMS_TO_TICKS(10U);
   uint32_t previous_tick;
 
   PlanarMotion_Init(&planar_motion);
@@ -498,6 +510,31 @@ void cpu_monitor(void *argument)
     ulLastIdleTick = xTaskGetTickCount();
   }
   /* USER CODE END cpu_monitor */
+}
+
+/* USER CODE BEGIN Header_Decision */
+/**
+* @brief Function implementing the Decision_Task thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_Decision */
+void Decision(void *argument)
+{
+  /* USER CODE BEGIN Decision */
+  uint32_t tick;
+
+  Decision_Init();
+  tick = osKernelGetTickCount();
+
+  /* Infinite loop */
+  for(;;)
+  {
+    //Decision_Update();
+    tick += pdMS_TO_TICKS(10U);
+    osDelayUntil(tick);
+  }
+  /* USER CODE END Decision */
 }
 
 /* Private application code --------------------------------------------------*/

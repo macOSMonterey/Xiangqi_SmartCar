@@ -9,46 +9,58 @@
 #define Motor1_SPEED_PID_MAX_IOUT  200.0f
 
 #define Motor1_POS_PID_KP        20.0f
-#define Motor1_POS_PID_KI        0.0000f
+#define Motor1_POS_PID_KI        0.0f
 #define Motor1_POS_PID_KD        0.0f
 #define Motor1_POS_PID_MAX_OUT   10.0f
 #define Motor1_POS_PID_MAX_IOUT  1.0f
 
-#define Motor2_SPEED_PID_KP        680.0f
-#define Motor2_SPEED_PID_KI        0.3f
+#define Motor2_SPEED_PID_KP        700.0f
+#define Motor2_SPEED_PID_KI        10.0f
 #define Motor2_SPEED_PID_KD        0.0f
 #define Motor2_SPEED_PID_MAX_OUT   999.0f
 #define Motor2_SPEED_PID_MAX_IOUT  200.0f
 
-#define Motor2_POS_PID_KP        680.0f
-#define Motor2_POS_PID_KI        0.3f
+#define Motor2_POS_PID_KP        20.0f
+#define Motor2_POS_PID_KI        0.0f
 #define Motor2_POS_PID_KD        0.0f
-#define Motor2_POS_PID_MAX_OUT   999.0f
-#define Motor2_POS_PID_MAX_IOUT  200.0f
+#define Motor2_POS_PID_MAX_OUT   10.0f
+#define Motor2_POS_PID_MAX_IOUT  1.0f
 
-#define Motor3_SPEED_PID_KP        0.0f
-#define Motor3_SPEED_PID_KI        0.0f
+#define Motor3_SPEED_PID_KP        700.0f
+#define Motor3_SPEED_PID_KI        10.0f
 #define Motor3_SPEED_PID_KD        0.0f
-#define Motor3_SPEED_PID_MAX_OUT   2.0f
-#define Motor3_SPEED_PID_MAX_IOUT  0.5f
+#define Motor3_SPEED_PID_MAX_OUT   999.0f
+#define Motor3_SPEED_PID_MAX_IOUT  200.0f
 
-#define Motor3_POS_PID_KP        0.0f
+#define Motor3_POS_PID_KP        20.0f
 #define Motor3_POS_PID_KI        0.0f
 #define Motor3_POS_PID_KD        0.0f
-#define Motor3_POS_PID_MAX_OUT   2.0f
-#define Motor3_POS_PID_MAX_IOUT  0.5f
+#define Motor3_POS_PID_MAX_OUT   10.0f
+#define Motor3_POS_PID_MAX_IOUT  1.0f
 
-#define Motor4_SPEED_PID_KP        0.0f
-#define Motor4_SPEED_PID_KI        0.0f
+#define Motor4_SPEED_PID_KP        700.0f
+#define Motor4_SPEED_PID_KI        10.0f
 #define Motor4_SPEED_PID_KD        0.0f
-#define Motor4_SPEED_PID_MAX_OUT   2.0f
-#define Motor4_SPEED_PID_MAX_IOUT  0.5f
+#define Motor4_SPEED_PID_MAX_OUT   999.0f
+#define Motor4_SPEED_PID_MAX_IOUT  200.0f
 
-#define Motor4_POS_PID_KP        0.0f
+#define Motor4_POS_PID_KP        20.0f
 #define Motor4_POS_PID_KI        0.0f
 #define Motor4_POS_PID_KD        0.0f
-#define Motor4_POS_PID_MAX_OUT   2.0f
-#define Motor4_POS_PID_MAX_IOUT  0.5f
+#define Motor4_POS_PID_MAX_OUT   10.0f
+#define Motor4_POS_PID_MAX_IOUT  1.0f
+
+#define Chassis_SPEED_PID_KP        0.0f
+#define Chassis_SPEED_PID_KI        0.0f
+#define Chassis_SPEED_PID_KD        0.0f
+#define Chassis_SPEED_PID_MAX_OUT   10.0f
+#define Chassis_SPEED_PID_MAX_IOUT  1.0f
+
+#define Chassis_POS_PID_KP        0.0f
+#define Chassis_POS_PID_KI        0.0f
+#define Chassis_POS_PID_KD        0.0f
+#define Chassis_POS_PID_MAX_OUT   2.0f
+#define Chassis_POS_PID_MAX_IOUT  1.0f
 
 // ================= 第一层：硬件接口层 =================
 // 负责管理所有的物理引脚、定时器句柄
@@ -112,10 +124,22 @@ typedef struct {
 
 // 定义整车运动状态结构体
 typedef struct {
+    float x;      // 前后平移速度 (m/s) 前为正
+    float y;      // 左右平移速度 (m/s) 左为正
+    float yaw;      // 自转速度 (rad/s 或 自定义单位) 逆时针为正
+} Chassis_Pos_t;
+
+typedef struct {
     float vx;      // 前后平移速度 (m/s) 前为正
     float vy;      // 左右平移速度 (m/s) 左为正
     float vz;      // 自转速度 (rad/s 或 自定义单位) 逆时针为正
 } Chassis_Speed_t;
+
+typedef struct {
+    pid_type_def Chassis_POS_PID;
+    Chassis_Pos_t Chassis_Pos;
+    Chassis_Speed_t Chassis_Speed;
+} Chassis_t;
 
 void Motors_Init(void);
 

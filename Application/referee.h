@@ -7,15 +7,15 @@
 
 typedef struct __attribute__((__packed__)) //0x01
 {
-    float vx;
-    float vy;
+    float x;
+    float y;
     float yaw;
 } REMOTE_t;
 
 typedef struct __attribute__((__packed__)) //0x02
 {
-    float vx;
-    float vy;
+    float x;
+    float y;
     float yaw;
 } FEEDBACK_t;
 
@@ -24,7 +24,5 @@ extern void referee_data_solve(uint8_t *frame);
 
 void Get_REMOTE(float *vx, float *vy, float *yaw);
 void Get_FEEDBACK(float *vx, float *vy, float *yaw);
-
-extern uint8_t get_robot_id(void);
 
 #endif
