@@ -90,8 +90,16 @@ void Motors_Init(void)
 	PID_Init(&(motor[2].motor_pos_pid),Motor3_POS_PID_MAX_OUT, Motor3_POS_PID_MAX_IOUT, Motor3_POS_PID_KP, Motor3_POS_PID_KI,Motor3_POS_PID_KD);
 	PID_Init(&(motor[3].motor_speed_pid),Motor4_SPEED_PID_MAX_OUT, Motor4_SPEED_PID_MAX_IOUT, Motor4_SPEED_PID_KP, Motor4_SPEED_PID_KI,Motor4_SPEED_PID_KD);
 	PID_Init(&(motor[3].motor_pos_pid),Motor4_POS_PID_MAX_OUT, Motor4_POS_PID_MAX_IOUT, Motor4_POS_PID_KP, Motor4_POS_PID_KI,Motor4_POS_PID_KD);
+
+	PID_Init(&(Chassis_Move.Chassis_POS_X_PID),Chassis_POS_X_PID_MAX_OUT, Chassis_POS_X_PID_MAX_IOUT, Chassis_POS_X_PID_KP, Chassis_POS_X_PID_KI,Chassis_POS_X_PID_KD);
+	PID_Init(&(Chassis_Move.Chassis_POS_Y_PID),Chassis_POS_Y_PID_MAX_OUT, Chassis_POS_Y_PID_MAX_IOUT, Chassis_POS_Y_PID_KP, Chassis_POS_Y_PID_KI,Chassis_POS_Y_PID_KD);
+	PID_Init(&(Chassis_Move.Chassis_POS_Z_PID),Chassis_POS_Z_PID_MAX_OUT, Chassis_POS_Z_PID_MAX_IOUT, Chassis_POS_Z_PID_KP, Chassis_POS_Z_PID_KI,Chassis_POS_Z_PID_KD);
 	
 	ema_Init(&EMA1D_D,0.1, 0);
+	Kalman1D_Init(&(motor[0].motor_speed_filter), 0.2, 2.0, 0);
+	Kalman1D_Init(&(motor[1].motor_speed_filter), 0.2, 2.0, 0);
+	Kalman1D_Init(&(motor[2].motor_speed_filter), 0.2, 2.0, 0);
+	Kalman1D_Init(&(motor[3].motor_speed_filter), 0.2, 2.0, 0);
 
 	HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL); 
 	HAL_TIM_Encoder_Start(&htim2, TIM_CHANNEL_ALL); 
@@ -125,6 +133,7 @@ void Encoder_to_rpm(Motor_t *motor,uint16_t T_ms)
 void Encoder_to_Speed(Motor_t *motor,uint16_t T_ms)
 {
 	motor->motor_st.current_speed=motor->motor_st.encoder_count/4680.0/(T_ms/1000.0)*M_PI*0.06*100;
+	motor->motor_st.current_speed=kalman_filter(&(motor->motor_speed_filter), motor->motor_st.current_speed);
 }
 
 void Motor_Ctrl(Motor_t *motor)
@@ -145,17 +154,18 @@ void Motor_Ctrl(Motor_t *motor)
 
 void Chassis_Kinematics(Chassis_Speed_t *speed, Motor_t *motor, float K_rotate)
 {
-    // 麦轮旋转系数，需要根据你的车轮大小和底盘尺寸实际测量调整
-    // 假设你的轮子半径 R=0.03m，L+W 约等于 0.2m，这个系数要自己试出来，先给个 0.15 左右
-    // 麦轮解算
-    // 左前轮
-    motor[0].motor_st.target_speed = 5;//speed->vx - speed->vy - speed->vz * K_rotate;
-    // 左后轮
-    motor[1].motor_st.target_speed = 5;//speed->vx + speed->vy - speed->vz * K_rotate;
-    // 右后轮
-    motor[2].motor_st.target_speed = speed->vx - speed->vy + speed->vz * K_rotate;
-    // 右前轮
-    motor[3].motor_st.target_speed = speed->vx + speed->vy + speed->vz * K_rotate;
+	float vx = speed->vx;
+	float vy = speed->vy;
+	float vz = speed->vz * K_rotate;
+
+	// M0 右后
+    motor[0].motor_st.target_speed =  vx - vy + vz;
+	// M1 右前
+	motor[1].motor_st.target_speed =  vx + vy + vz;
+	// M2 左后（硬件反向，取反）
+	motor[2].motor_st.target_speed = -(vx + vy - vz);
+	// M3 左前（硬件反向，取反）
+	motor[3].motor_st.target_speed = -(vx - vy - vz);
 
 	LimitMax(motor[0].motor_st.target_speed, 50);
 	LimitMax(motor[1].motor_st.target_speed, 50);
@@ -165,14 +175,14 @@ void Chassis_Kinematics(Chassis_Speed_t *speed, Motor_t *motor, float K_rotate)
 
 void Chassis_4_Kinematics(Chassis_Speed_t *speed, Motor_t *motor, float k_rotate)
 {
-    float v0 = motor[0].motor_st.current_speed;
-    float v1 = motor[1].motor_st.current_speed;
-    float v2 = motor[2].motor_st.current_speed;
-    float v3 = motor[3].motor_st.current_speed;
+    float v0 = motor[0].motor_st.current_speed;   // 右后
+	float v1 = motor[1].motor_st.current_speed;   // 右前
+	float v2 = motor[2].motor_st.current_speed;   // 左后
+	float v3 = motor[3].motor_st.current_speed;   // 左前
 
-    speed->vx = (v0 + v1 + v2 + v3) * 0.25f;
-    speed->vy = (-v0 + v1 - v2 + v3) * 0.25f;
-    speed->vz = (-v0 - v1 + v2 + v3) / (4.0f * k_rotate);
+	speed->vx = ( v0 + v1 - v2 - v3) * 0.25f;
+	speed->vy = (-v0 + v1 - v2 + v3) * 0.25f;
+	speed->vz = ( v0 + v1 + v2 + v3) / (4.0f * k_rotate);
 }
 
 float PID_calc(pid_type_def *pid,float fdb,float set)
@@ -197,14 +207,21 @@ float PID_calc(pid_type_def *pid,float fdb,float set)
 
 void Chassis_Ctrl(void)
 {
-	Get_REMOTE(&(Chassis_Move.Chassis_Pos.x),&(Chassis_Move.Chassis_Pos.y),&(Chassis_Move.Chassis_Pos.yaw));
-	Chassis_Move.Chassis_Speed.vx=PID_calc(&(Chassis_Move.Chassis_POS_PID),Chassis_Move.Chassis_Pos.x,Chassis_Move.Chassis_Pos.x);
-	Chassis_Move.Chassis_Speed.vy=PID_calc(&(Chassis_Move.Chassis_POS_PID),Chassis_Move.Chassis_Pos.y,Chassis_Move.Chassis_Pos.y);
-	Chassis_Move.Chassis_Speed.vz=PID_calc(&(Chassis_Move.Chassis_POS_PID),Chassis_Move.Chassis_Pos.yaw,Chassis_Move.Chassis_Pos.yaw);
-	Chassis_Kinematics(&(Chassis_Move.Chassis_Speed),motor,0.15f);
+	//Get_REMOTE(&(Chassis_Move.Chassis_Target_Pos.x),&(Chassis_Move.Chassis_Target_Pos.y),&(Chassis_Move.Chassis_Target_Pos.yaw));
+	Chassis_Move.Chassis_Target_Pos.x=0;
+	Chassis_Move.Chassis_Target_Pos.y=0;
+	Chassis_Move.Chassis_Target_Pos.yaw=M_PI/2;
+	Chassis_Move.Chassis_Target_Speed.vx=PID_calc(&(Chassis_Move.Chassis_POS_X_PID),Chassis_Move.Chassis_Current_Pos.x,Chassis_Move.Chassis_Target_Pos.x);
+	Chassis_Move.Chassis_Target_Speed.vy=PID_calc(&(Chassis_Move.Chassis_POS_Y_PID),Chassis_Move.Chassis_Current_Pos.y,Chassis_Move.Chassis_Target_Pos.y);
+	Chassis_Move.Chassis_Target_Speed.vz=PID_calc(&(Chassis_Move.Chassis_POS_Z_PID),Chassis_Move.Chassis_Current_Pos.yaw,Chassis_Move.Chassis_Target_Pos.yaw);
+	Chassis_Kinematics(&(Chassis_Move.Chassis_Target_Speed),motor,7.25f);
+	Chassis_4_Kinematics(&(Chassis_Move.Chassis_Current_Speed),motor,7.25f);
+	Chassis_Move.Chassis_Current_Pos.x+=Chassis_Move.Chassis_Current_Speed.vx*0.01;
+	Chassis_Move.Chassis_Current_Pos.y+=Chassis_Move.Chassis_Current_Speed.vy*0.01;
+	Chassis_Move.Chassis_Current_Pos.yaw+=Chassis_Move.Chassis_Current_Speed.vz*0.01;
 	for(uint8_t i=0;i<4;i++)
 	{
-		motor[i].motor_st.target_speed=PID_calc(&(motor[i].motor_pos_pid),motor[i].motor_st.current_pos,6*M_PI);
+		//motor[i].motor_st.target_speed=PID_calc(&(motor[i].motor_pos_pid),motor[i].motor_st.current_pos,6*M_PI);
 		PID_calc(&(motor[i].motor_speed_pid),motor[i].motor_st.current_speed,motor[i].motor_st.target_speed);
 	}	
 	for(uint8_t i=0;i<4;i++)
