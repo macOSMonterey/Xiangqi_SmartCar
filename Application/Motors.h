@@ -63,7 +63,7 @@
 #define Chassis_POS_Y_PID_MAX_OUT   40.0f
 #define Chassis_POS_Y_PID_MAX_IOUT  1.0f
 
-#define Chassis_POS_Z_PID_KP        1.0f
+#define Chassis_POS_Z_PID_KP        3.0f
 #define Chassis_POS_Z_PID_KI        0.0f
 #define Chassis_POS_Z_PID_KD        0.0f
 #define Chassis_POS_Z_PID_MAX_OUT   1.0f

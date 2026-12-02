@@ -167,10 +167,10 @@ void Chassis_Kinematics(Chassis_Speed_t *speed, Motor_t *motor, float K_rotate)
 	// M3 左前（硬件反向，取反）
 	motor[3].motor_st.target_speed = -(vx - vy - vz);
 
-	LimitMax(motor[0].motor_st.target_speed, 50);
-	LimitMax(motor[1].motor_st.target_speed, 50);
-	LimitMax(motor[2].motor_st.target_speed, 50);
-	LimitMax(motor[3].motor_st.target_speed, 50);
+	LimitMax(motor[0].motor_st.target_speed, 40);
+	LimitMax(motor[1].motor_st.target_speed, 40);
+	LimitMax(motor[2].motor_st.target_speed, 40);
+	LimitMax(motor[3].motor_st.target_speed, 40);
 }
 
 void Chassis_4_Kinematics(Chassis_Speed_t *speed, Motor_t *motor, float k_rotate)
@@ -209,13 +209,13 @@ void Chassis_Ctrl(void)
 {
 	//Get_REMOTE(&(Chassis_Move.Chassis_Target_Pos.x),&(Chassis_Move.Chassis_Target_Pos.y),&(Chassis_Move.Chassis_Target_Pos.yaw));
 	Chassis_Move.Chassis_Target_Pos.x=0;
-	Chassis_Move.Chassis_Target_Pos.y=0;
-	Chassis_Move.Chassis_Target_Pos.yaw=M_PI/2;
+	Chassis_Move.Chassis_Target_Pos.y=10;
+	Chassis_Move.Chassis_Target_Pos.yaw=0;
 	Chassis_Move.Chassis_Target_Speed.vx=PID_calc(&(Chassis_Move.Chassis_POS_X_PID),Chassis_Move.Chassis_Current_Pos.x,Chassis_Move.Chassis_Target_Pos.x);
 	Chassis_Move.Chassis_Target_Speed.vy=PID_calc(&(Chassis_Move.Chassis_POS_Y_PID),Chassis_Move.Chassis_Current_Pos.y,Chassis_Move.Chassis_Target_Pos.y);
 	Chassis_Move.Chassis_Target_Speed.vz=PID_calc(&(Chassis_Move.Chassis_POS_Z_PID),Chassis_Move.Chassis_Current_Pos.yaw,Chassis_Move.Chassis_Target_Pos.yaw);
-	Chassis_Kinematics(&(Chassis_Move.Chassis_Target_Speed),motor,7.25f);
-	Chassis_4_Kinematics(&(Chassis_Move.Chassis_Current_Speed),motor,7.25f);
+	Chassis_Kinematics(&(Chassis_Move.Chassis_Target_Speed),motor,16.75f);
+	Chassis_4_Kinematics(&(Chassis_Move.Chassis_Current_Speed),motor,16.75f);
 	Chassis_Move.Chassis_Current_Pos.x+=Chassis_Move.Chassis_Current_Speed.vx*0.01;
 	Chassis_Move.Chassis_Current_Pos.y+=Chassis_Move.Chassis_Current_Speed.vy*0.01;
 	Chassis_Move.Chassis_Current_Pos.yaw+=Chassis_Move.Chassis_Current_Speed.vz*0.01;
