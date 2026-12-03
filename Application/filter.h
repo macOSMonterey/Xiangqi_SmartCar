@@ -3,10 +3,21 @@
 
 #include "main.h"
 
+// 一阶EMA
 typedef struct {
     float x;      // 滤波状态（上一周期的输出）
     float alpha;  // 滤波系数 (0.0 ~ 1.0)
 } EMA1D_t;
+
+// 二阶EMA（两级一阶EMA串联，常用的二阶指数滤波）
+typedef struct
+{
+    float x;    // 位置输出
+    float v;    // 速度项
+    float a1;   // x 更新系数
+    float a2;   // v 更新系数
+    float dt;   // 时间步长，对应原来0.001
+} AB_FILTER_t;
 
 typedef struct
 {

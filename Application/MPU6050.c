@@ -16,12 +16,12 @@ MPU6050_t MPU6050;
 
 HAL_StatusTypeDef MPU6050_WriteReg(uint8_t RegAddress,uint8_t Data)
 {
-	return HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDRESS, RegAddress, I2C_MEMADD_SIZE_8BIT, &Data, 1, 100);
+	return HAL_I2C_Mem_Write(&hi2c1, MPU6050_ADDRESS, RegAddress, I2C_MEMADD_SIZE_8BIT, &Data, 1, 10);
 }
 
 HAL_StatusTypeDef MPU6050_ReadReg(uint8_t RegAddress,uint8_t *Data)
 {
-	return HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDRESS, RegAddress, I2C_MEMADD_SIZE_8BIT, Data, 1, 100);
+	return HAL_I2C_Mem_Read(&hi2c1, MPU6050_ADDRESS, RegAddress, I2C_MEMADD_SIZE_8BIT, Data, 1, 10);
 }
 
 void MPU6050_ConfigInit(void)

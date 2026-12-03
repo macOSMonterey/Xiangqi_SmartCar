@@ -48,7 +48,7 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+extern volatile uint32_t ulHighFrequencyTimerTicks;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -101,6 +101,8 @@ int main(void)
   MX_TIM9_Init();
   MX_TIM12_Init();
   MX_I2C1_Init();
+  MX_I2C3_Init();
+  MX_TIM11_Init();
   /* USER CODE BEGIN 2 */
   HAL_Delay(200); 
   /* USER CODE END 2 */
@@ -196,7 +198,10 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim)
     HAL_IncTick();
   }
   /* USER CODE BEGIN Callback 1 */
-
+  if (htim->Instance == TIM11) // 判断是不是 TIM11 触发的
+  {
+    ulHighFrequencyTimerTicks += 65536; // 每次溢出，高位加满额
+  }
   /* USER CODE END Callback 1 */
 }
 

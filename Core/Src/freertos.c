@@ -33,6 +33,7 @@
 #include "IMU.h"
 #include "math.h"
 #include "Decision.h"
+#include "tim.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -58,9 +59,8 @@ extern Motor_t motor[4];
 extern MPU6050_t MPU6050;
 extern Kalman1D_t Kalman1D_AX,Kalman1D_AY,Kalman1D_AZ,Kalman1D_GX,Kalman1D_GY,Kalman1D_GZ;
 YawKF2_t yaw_kf;
-static volatile uint32_t idle_tick = 0;
-TickType_t ulLastIdleTick = 0;
 float cpu_usage;
+volatile uint32_t ulHighFrequencyTimerTicks = 0;
 /* USER CODE END Variables */
 /* Definitions for ReadMotor_Task */
 osThreadId_t ReadMotor_TaskHandle;
@@ -74,14 +74,14 @@ osThreadId_t Chassis_TaskHandle;
 const osThreadAttr_t Chassis_Task_attributes = {
   .name = "Chassis_Task",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for SerialParse_Task */
 osThreadId_t SerialParse_TaskHandle;
 const osThreadAttr_t SerialParse_Task_attributes = {
   .name = "SerialParse_Task",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for IMU_Task */
 osThreadId_t IMU_TaskHandle;
@@ -123,12 +123,14 @@ osThreadId_t Decision_TaskHandle;
 const osThreadAttr_t Decision_Task_attributes = {
   .name = "Decision_Task",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityLow,
+  .priority = (osPriority_t) osPriorityNormal,
 };
-/* Definitions for SerialData */
-osMessageQueueId_t SerialDataHandle;
-const osMessageQueueAttr_t SerialData_attributes = {
-  .name = "SerialData"
+/* Definitions for Laser_Task */
+osThreadId_t Laser_TaskHandle;
+const osThreadAttr_t Laser_Task_attributes = {
+  .name = "Laser_Task",
+  .stack_size = 128 * 4,
+  .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for MPU6050_Mutex */
 osMutexId_t MPU6050_MutexHandle;
@@ -155,33 +157,35 @@ void Key(void *argument);
 extern void referee_usart_task(void *argument);
 void cpu_monitor(void *argument);
 void Decision(void *argument);
+void Laser(void *argument);
 
 void MX_FREERTOS_Init(void); /* (MISRA C 2004 rule 8.1) */
 
 /* Hook prototypes */
-void vApplicationIdleHook(void);
+void configureTimerForRunTimeStats(void);
+unsigned long getRunTimeCounterValue(void);
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName);
 
-/* USER CODE BEGIN 2 */
-void vApplicationIdleHook(void) 
+/* USER CODE BEGIN 1 */
+/* Functions needed when configGENERATE_RUN_TIME_STATS is on */
+void configureTimerForRunTimeStats(void)
 {
-  TickType_t ulCurrentTick = xTaskGetTickCount();
-  if(ulCurrentTick > ulLastIdleTick)
-  {
-      idle_tick++;
-      ulLastIdleTick = ulCurrentTick;
-  }
-  /* vApplicationIdleHook() will only be called if configUSE_IDLE_HOOK is set
-  to 1 in FreeRTOSConfig.h. It will be called on each iteration of the idle
-  task. It is essential that code added to this hook function never attempts
-  to block in any way (for example, call xQueueReceive() with a block time
-  specified, or call vTaskDelay()). If the application makes use of the
-  vTaskDelete() API function (as this demo application does) then it is also
-  important that vApplicationIdleHook() is permitted to return to its calling
-  function, because it is the responsibility of the idle task to clean up
-  memory allocated by the kernel to any task that has since been deleted. */
+  HAL_TIM_Base_Start_IT(&htim11); // 启动定时器及其中断
+  ulHighFrequencyTimerTicks = 0;  // 复位计数
 }
-/* USER CODE END 2 */
+
+unsigned long getRunTimeCounterValue(void)
+{
+  uint32_t result;
+    // 关中断，防止读一半硬件刚好溢出清零导致数据错乱
+    __disable_irq(); 
+    // 高位账本 + 硬件当前微秒数 拼装
+    result = ulHighFrequencyTimerTicks | __HAL_TIM_GET_COUNTER(&htim11);
+    __enable_irq(); 
+    
+    return result;
+}
+/* USER CODE END 1 */
 
 /* USER CODE BEGIN 4 */
 void vApplicationStackOverflowHook(xTaskHandle xTask, signed char *pcTaskName)
@@ -221,10 +225,6 @@ void MX_FREERTOS_Init(void) {
   /* start timers, add new ones, ... */
   /* USER CODE END RTOS_TIMERS */
 
-  /* Create the queue(s) */
-  /* creation of SerialData */
-  SerialDataHandle = osMessageQueueNew (1024, sizeof(uint8_t), &SerialData_attributes);
-
   /* USER CODE BEGIN RTOS_QUEUES */
   /* add queues, ... */
   /* USER CODE END RTOS_QUEUES */
@@ -256,6 +256,9 @@ void MX_FREERTOS_Init(void) {
 
   /* creation of Decision_Task */
   Decision_TaskHandle = osThreadNew(Decision, NULL, &Decision_Task_attributes);
+
+  /* creation of Laser_Task */
+  Laser_TaskHandle = osThreadNew(Laser, NULL, &Laser_Task_attributes);
 
   /* USER CODE BEGIN RTOS_THREADS */
   /* add threads, ... */
@@ -424,10 +427,12 @@ void MPUmeasure(void *argument)
     if (ret == HAL_OK) ret = MPU6050_ReadTemp(&MPU6050);
     if (ret != HAL_OK) 
     {
+      tick += pdMS_TO_TICKS(500);
       fail_count++;
     }
     else
     {
+      tick += pdMS_TO_TICKS(T_ms);
       fail_count=0;
       MPU6050.filteredData.Accel_X=kalman_filter(&Kalman1D_AX, MPU6050.data.Accel_X);
       MPU6050.filteredData.Accel_Y=kalman_filter(&Kalman1D_AY, MPU6050.data.Accel_Y);
@@ -447,7 +452,6 @@ void MPUmeasure(void *argument)
         fail_count = 0;
       }
     }
-    tick += pdMS_TO_TICKS(T_ms);
     osDelayUntil(tick);
   }
   /* USER CODE END MPUmeasure */
@@ -499,15 +503,21 @@ void Key(void *argument)
 void cpu_monitor(void *argument)
 {
   /* USER CODE BEGIN cpu_monitor */
+  uint32_t pre_totaltick=0;
+  uint32_t pre_idletick=0;
+  uint32_t now_totaltick=0;
+  uint32_t now_idletick=0;
   uint32_t tick = osKernelGetTickCount();
   /* Infinite loop */
   for(;;)
   {
     tick += pdMS_TO_TICKS(1000);
     osDelayUntil(tick);
-    cpu_usage = 100.0f - idle_tick * 100.0f / (float)configTICK_RATE_HZ;
-    idle_tick=0;
-    ulLastIdleTick = xTaskGetTickCount();
+    now_idletick=xTaskGetIdleRunTimeCounter();
+    now_totaltick=getRunTimeCounterValue();
+    cpu_usage=100-100.0*(float)(now_idletick-pre_idletick)/(float)(now_totaltick-pre_totaltick);
+    pre_totaltick=now_totaltick;
+    pre_idletick=now_idletick;
   }
   /* USER CODE END cpu_monitor */
 }
@@ -535,6 +545,24 @@ void Decision(void *argument)
     osDelayUntil(tick);
   }
   /* USER CODE END Decision */
+}
+
+/* USER CODE BEGIN Header_Laser */
+/**
+* @brief Function implementing the Laser_Task thread.
+* @param argument: Not used
+* @retval None
+*/
+/* USER CODE END Header_Laser */
+void Laser(void *argument)
+{
+  /* USER CODE BEGIN Laser */
+  /* Infinite loop */
+  for(;;)
+  {
+    osDelay(1);
+  }
+  /* USER CODE END Laser */
 }
 
 /* Private application code --------------------------------------------------*/

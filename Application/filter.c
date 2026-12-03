@@ -1,15 +1,5 @@
 #include "filter.h"
-/*
-float ab_filter(int16_t Z)
-{
-	static float x=0,v=0;
-	x=x+0.4*(Z-x);
-	v=v+1.5*(Z-x);
-	x=x+v*0.001;
-//	HAL_Delay(1);
-	return x;
-}
-*/
+
 void ema_Init(EMA1D_t * const ema, float alpha, float init_x)
 {
     if(alpha>=0&&alpha<=1)ema->alpha=alpha;
@@ -23,6 +13,28 @@ float ema_filter(EMA1D_t * const ema, float Z)
     ema->x = ema->x + ema->alpha * (Z - ema->x);
 
     return ema->x;
+}
+
+void ab_filter_init(AB_FILTER_t * const ab,float init_x,float init_y,float a,float b,float dt)
+{
+    if(ab == NULL) return;
+    ab->x  = init_x;
+    ab->v  = init_y;
+    ab->a1 = a;
+    ab->a2 = b;
+    ab->dt = dt;
+}
+
+float ab_filter(AB_FILTER_t * const ab, int16_t Z)
+{
+    if(ab == NULL) return 0.0f;
+
+    float err = Z - ab->x;
+    ab->x = ab->x + ab->a1 * err;
+    ab->v = ab->v + ab->a2 * err;
+    ab->x = ab->x + ab->v * ab->dt;
+
+    return ab->x;
 }
 
 Kalman1D_t Kalman1D_AX,Kalman1D_AY,Kalman1D_AZ,Kalman1D_GX,Kalman1D_GY,Kalman1D_GZ;
