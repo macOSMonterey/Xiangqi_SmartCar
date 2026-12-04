@@ -1,0 +1,80 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "stlinkgdbtarget",
+            "request": "launch",
+            "name": "STM32Cube: Launch ST-Link GDB Server",
+            "origin": "snippet",
+            "cwd": "${workspaceFolder}",
+            "preBuild": "${command:st-stm32-ide-debug-launch.build}",
+            "runEntry": "main",
+            "imagesAndSymbols": [
+                {
+                    "imageFileName": "${command:st-stm32-ide-debug-launch.get-projects-binary-from-context1}"
+                }
+            ]
+        },
+        {
+            "name": "Cortex Debug (ST-Link)",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/build/Debug/Xiangqi_SmartCar.elf",
+            "device": "STM32F407VE",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "serverpath": "D:/xpack-openocd-0.12.0-7/bin/openocd.exe",
+            "searchDir": [
+                "D:/xpack-openocd-0.12.0-7/openocd/scripts"
+            ],
+            "gdbPath": "C:/Users/95638/AppData/Local/stm32cube/bundles/gnu-tools-for-stm32/15.3.1+st.1/bin/arm-none-eabi-gdb.exe",
+            "runToEntryPoint": "main",
+            "breakAfterReset": true,
+            "showDevDebugOutput": "none"
+        },
+        {
+            "name": "Cortex Debug (CMSIS-DAP)",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/build/Debug/Xiangqi_SmartCar.elf",
+            "device": "STM32F407VE",
+            "configFiles": [
+                "interface/cmsis-dap.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "serverpath": "D:/xpack-openocd-0.12.0-7/bin/openocd.exe",
+            "searchDir": [
+                "D:/xpack-openocd-0.12.0-7/openocd/scripts"
+            ],
+            "gdbPath": "C:/Users/95638/AppData/Local/stm32cube/bundles/gnu-tools-for-stm32/15.3.1+st.1/bin/arm-none-eabi-gdb.exe",
+            "runToEntryPoint": "main",
+            "breakAfterReset": true,
+            "showDevDebugOutput": "none"
+        },
+        {
+            "name": "Cortex Attach (ST-Link)",
+            "type": "cortex-debug",
+            "request": "attach",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "${workspaceFolder}/build/Debug/Xiangqi_SmartCar.elf",
+            "device": "STM32F407VE",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "serverpath": "D:/xpack-openocd-0.12.0-7/bin/openocd.exe",
+            "searchDir": [
+                "D:/xpack-openocd-0.12.0-7/openocd/scripts"
+            ],
+            "gdbPath": "C:/Users/95638/AppData/Local/stm32cube/bundles/gnu-tools-for-stm32/15.3.1+st.1/bin/arm-none-eabi-gdb.exe",
+            "showDevDebugOutput": "none"
+        }
+    ]
+}

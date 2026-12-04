@@ -34,6 +34,7 @@
 #include "math.h"
 #include "Decision.h"
 #include "tim.h"
+#include "arm_math.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -328,6 +329,20 @@ void Chassis(void *argument)
 void SerialParse(void *argument)
 {
   /* USER CODE BEGIN SerialParse */
+float32_t A_buf[6] = {1.0f,2.0f,3.0f, 4.0f,5.0f,6.0f};   // 2×3
+float32_t B_buf[6] = {1.0f,2.0f, 3.0f,4.0f, 5.0f,6.0f}; // 3×2
+float32_t C_buf[4];
+arm_matrix_instance_f32 A, B, C;
+arm_status stat;
+
+arm_mat_init_f32(&A, 2, 3, A_buf);
+arm_mat_init_f32(&B, 3, 2, B_buf);
+arm_mat_init_f32(&C, 2, 2, C_buf);
+
+stat = arm_mat_mult_f32(&A, &B, &C);
+if (stat != ARM_MATH_SUCCESS) {
+    // 维度错误 / 空指针
+}
   /* Infinite loop */
   for (;;) {
     osDelay(10);
@@ -401,12 +416,12 @@ void IMU(void *argument)
 void MPUmeasure(void *argument)
 {
   /* USER CODE BEGIN MPUmeasure */
-  Kalman1D_Init(&Kalman1D_AX, 0.2, 2.0, 0);
-  Kalman1D_Init(&Kalman1D_AY, 0.2, 2.0, 0);
-  Kalman1D_Init(&Kalman1D_AZ, 0.2, 2.0, 0);
-  Kalman1D_Init(&Kalman1D_GX, 0.2, 2.0, 0);
-  Kalman1D_Init(&Kalman1D_GY, 0.2, 2.0, 0);
-  Kalman1D_Init(&Kalman1D_GZ, 0.2, 2.0, 0);
+  Kalman1D_Init(&Kalman1D_AX, 0.2f, 2.0f, 0);
+  Kalman1D_Init(&Kalman1D_AY, 0.2f, 2.0f, 0);
+  Kalman1D_Init(&Kalman1D_AZ, 0.2f, 2.0f, 0);
+  Kalman1D_Init(&Kalman1D_GX, 0.2f, 2.0f, 0);
+  Kalman1D_Init(&Kalman1D_GY, 0.2f, 2.0f, 0);
+  Kalman1D_Init(&Kalman1D_GZ, 0.2f, 2.0f, 0);
   MPU6050_ConfigInit();
   MPU6050_Init();
   MPU6050_GetID(&MPU6050);
@@ -515,7 +530,7 @@ void cpu_monitor(void *argument)
     osDelayUntil(tick);
     now_idletick=xTaskGetIdleRunTimeCounter();
     now_totaltick=getRunTimeCounterValue();
-    cpu_usage=100-100.0*(float)(now_idletick-pre_idletick)/(float)(now_totaltick-pre_totaltick);
+    cpu_usage=100-100.0f*(float)(now_idletick-pre_idletick)/(float)(now_totaltick-pre_totaltick);
     pre_totaltick=now_totaltick;
     pre_idletick=now_idletick;
   }
