@@ -60,6 +60,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add project symbols (macros)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE
     INCLUDE_xTaskGetIdleTaskHandle=1
+    ARM_MATH_MATRIX_CHECK
     # Add user defined symbols
 )
 

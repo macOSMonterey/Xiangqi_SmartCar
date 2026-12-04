@@ -41,7 +41,7 @@ static volatile float decision_cmd_vy = 0.0f;
 static volatile float decision_cmd_vz = 0.0f;
 
 static float decision_push_yaw_rad = 0.0f;
-
+/*
 static float Decision_WrapPi(float angle)
 {
     while (angle > DECISION_PI)
@@ -105,10 +105,10 @@ static uint8_t Decision_UpperComputerOnline(void)
     uint32_t now_tick;
     uint32_t last_receive_tick;
 
-    /*
+    *//*
      * 当前工程没有统一创建 detect_task，因此这里直接使用 REFEREE_TOE
      * 的接收时间做超时判断，不能只依赖 toe_is_error()。
-     */
+     *//*
     error_list = get_error_list_point();
     now_tick = xTaskGetTickCount();
     last_receive_tick = error_list[REFEREE_TOE].new_time;
@@ -455,3 +455,4 @@ void Decision_Update(void)
 
     Decision_SetCommand(command.vx, command.vy, command.vz);
 }
+*/

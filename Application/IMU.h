@@ -3,6 +3,17 @@
 
 #include "stm32f4xx_hal.h"
 
+#define T_dt 0.01f
+#define Q_Delta_X 0.1f
+#define Q_Delta_Y 0.1f
+#define Q_Delta_Z 0.1f
+#define R_Delta_AX 0.1f
+#define R_Delta_AY 0.1f
+#define R_Delta_VX 0.01f
+#define R_Delta_VY 0.01f
+#define R_Delta_WZ 0.01f
+#define R_Delta_GZ 0.1f
+
 typedef struct
 {
     float X[2];   // X[0]=yaw, X[1]=gyro_bias
@@ -40,36 +51,14 @@ typedef struct
     float ax_world_mps2;         /* 世界坐标加速度，m/s^2 */
     float ay_world_mps2;
 
-    float accel_bias_x_mps2;     /* 静止时学习到的加速度零偏 */
-    float accel_bias_y_mps2;
-    float gyro_bias_z_rad_s;     /* 静止时学习到的陀螺零偏 */
-
-    float roll_rad;              /* 用于去除重力分量 */
-    float pitch_rad;
-
-    float last_ax_world_mps2;
-    float last_ay_world_mps2;
-    float last_yaw_rate_rad_s;
-
     uint16_t still_samples;
     uint8_t attitude_valid;
-    uint8_t stationary;
 } PlanarMotion_t;
 
 extern PlanarMotion_t planar_motion;
 
-void PlanarMotion_Init(PlanarMotion_t *state);
+void PlanarMotion_Init(PlanarMotion_t *state,float dt,float Delta_X,float Delta_Y,float Delta_Z,float Delta_AX,float Delta_AY,float Delta_VX,float Delta_VY,float Delta_WZ,float Delta_GZ);
 void PlanarMotion_Reset(PlanarMotion_t *state, float yaw_rad);
-void PlanarMotion_Update(PlanarMotion_t *state,
-                         float ax_mps2,
-                         float ay_mps2,
-                         float az_mps2,
-                         float gx_dps,
-                         float gy_dps,
-                         float gz_dps,
-                         float dt_s);
-
-void YawKF2_Init(YawKF2_t *kf, float dt, float Q_yaw, float Q_bias, float R_yaw);
-void YawKF2_Run(YawKF2_t *kf, float z[2], uint8_t obs_valid);
+void PlanarMotion_Update(PlanarMotion_t *state,float ax_mes,float ay_mes,float vx_mes,float vy_mes,float wz_mes,float gz_mes);
 
 #endif

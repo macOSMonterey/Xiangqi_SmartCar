@@ -34,7 +34,6 @@
 #include "math.h"
 #include "Decision.h"
 #include "tim.h"
-#include "arm_math.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -62,6 +61,7 @@ extern Kalman1D_t Kalman1D_AX,Kalman1D_AY,Kalman1D_AZ,Kalman1D_GX,Kalman1D_GY,Ka
 YawKF2_t yaw_kf;
 float cpu_usage;
 volatile uint32_t ulHighFrequencyTimerTicks = 0;
+extern Chassis_t Chassis_Move;
 /* USER CODE END Variables */
 /* Definitions for ReadMotor_Task */
 osThreadId_t ReadMotor_TaskHandle;
@@ -329,20 +329,6 @@ void Chassis(void *argument)
 void SerialParse(void *argument)
 {
   /* USER CODE BEGIN SerialParse */
-float32_t A_buf[6] = {1.0f,2.0f,3.0f, 4.0f,5.0f,6.0f};   // 2×3
-float32_t B_buf[6] = {1.0f,2.0f, 3.0f,4.0f, 5.0f,6.0f}; // 3×2
-float32_t C_buf[4];
-arm_matrix_instance_f32 A, B, C;
-arm_status stat;
-
-arm_mat_init_f32(&A, 2, 3, A_buf);
-arm_mat_init_f32(&B, 3, 2, B_buf);
-arm_mat_init_f32(&C, 2, 2, C_buf);
-
-stat = arm_mat_mult_f32(&A, &B, &C);
-if (stat != ARM_MATH_SUCCESS) {
-    // 维度错误 / 空指针
-}
   /* Infinite loop */
   for (;;) {
     osDelay(10);
@@ -360,48 +346,37 @@ if (stat != ARM_MATH_SUCCESS) {
 void IMU(void *argument)
 {
   /* USER CODE BEGIN IMU */
-  const TickType_t period = pdMS_TO_TICKS(10U);
-  uint32_t previous_tick;
+  uint32_t tick = osKernelGetTickCount();
 
-  PlanarMotion_Init(&planar_motion);
+  PlanarMotion_Init(&planar_motion,T_dt,Q_Delta_X,Q_Delta_Y,Q_Delta_Z,R_Delta_AX,R_Delta_AY,R_Delta_VX,R_Delta_VY,R_Delta_WZ,R_Delta_GZ);
 
     /* 等待 MPUmeasure 完成初始化并产生有效滤波数据。 */
   PlanarMotion_Reset(&planar_motion, 0.0f);
   osDelay(300U);
-  previous_tick = osKernelGetTickCount();
+
   /* Infinite loop */
   for (;;) {
     float ax;
     float ay;
-    float az;
-    float gx;
-    float gy;
+    float vx;
+    float vy;
+    float wz;
     float gz;
-    float dt_s;
-    uint32_t now;
 
     osMutexAcquire(MPU6050_MutexHandle, osWaitForever);
 
     ax = MPU6050.filteredData.Accel_X;
     ay = MPU6050.filteredData.Accel_Y;
-    az = MPU6050.filteredData.Accel_Z;
-    gx = MPU6050.filteredData.Gyro_X;
-    gy = MPU6050.filteredData.Gyro_Y;
+    vx = Chassis_Move.Chassis_Current_Speed.vx/100.0f;
+    vy = Chassis_Move.Chassis_Current_Speed.vy/100.0f;
+    wz = Chassis_Move.Chassis_Current_Speed.vz/100.0f;
     gz = MPU6050.filteredData.Gyro_Z;
 
     osMutexRelease(MPU6050_MutexHandle);
 
-    now = osKernelGetTickCount();
-    dt_s = (float)(now - previous_tick) * 0.001f;
-    previous_tick = now;
-
-    if ((dt_s <= 0.0f) || (dt_s > 0.05f)) 
-    {
-      dt_s = 0.01f;
-    }
-
-    PlanarMotion_Update(&planar_motion,ax, ay, az,gx, gy, gz,dt_s);
-    osDelayUntil(osKernelGetTickCount() + period);
+    PlanarMotion_Update(&planar_motion,ax, ay, vx ,vy, wz, gz);
+    tick += pdMS_TO_TICKS(T_dt*1000);
+    osDelayUntil(tick);
   }
   /* USER CODE END IMU */
 }
@@ -549,7 +524,7 @@ void Decision(void *argument)
   /* USER CODE BEGIN Decision */
   uint32_t tick;
 
-  Decision_Init();
+  //Decision_Init();
   tick = osKernelGetTickCount();
 
   /* Infinite loop */

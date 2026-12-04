@@ -1,6 +1,33 @@
 #include "IMU.h"
 #include "math.h"
 #include "string.h"
+#include "arm_math.h"
+#include <stdint.h>
+
+float32_t X_buf[9];  // 9×1
+float32_t A_buf[81]; // 9×9
+float32_t A_T_buf[81]; // 9×9
+float32_t AP_buf[81]; // 9×9
+float32_t P_buf[81]; // 9×9
+float32_t APA_T_buf[81]; // 9×9
+float32_t Q_buf[81]; // 9×9
+float32_t H_buf[54]; // 6×9
+float32_t HP_buf[54]; // 6×9
+float32_t H_T_buf[54]; // 9×6
+float32_t HPH_T_buf[36]; // 6×6
+float32_t S_buf[36]; // 6×6
+float32_t PH_T_buf[54]; // 9×6
+float32_t R_buf[36]; // 6×6
+float32_t K_buf[54]; // 9×6
+float32_t HX_buf[6]; // 6×1
+float32_t Z_buf[6]; // 6×1
+float32_t Z_HX_buf[6]; // 6×1
+float32_t KZ_HX_buf[9]; // 9×1
+float32_t I_buf[81]; // 9×9
+float32_t KH_buf[81]; // 9×9
+float32_t I_KH_buf[81]; // 9×9
+
+arm_matrix_instance_f32 X,A,A_T,AP,P,APA_T,Q,R,H,HP,H_T,HPH_T,S,PH_T,K,HX,Z,Z_HX,KZ_HX,I,KH,I_KH;
 
 static float wrap_pi(float ang)
 {
@@ -8,148 +35,6 @@ static float wrap_pi(float ang)
     while(ang < -M_PI) ang += 2.0f * M_PI;
     return ang;
 }
-
-static void mat_eye2(float m[2][2])
-{
-    m[0][0]=1;m[0][1]=0;
-    m[1][0]=0;m[1][1]=1;
-}
-
-static void mat_mul22(const float A[2][2], const float B[2][2], float C[2][2])
-{
-    float t[2][2]={0};
-    t[0][0]=A[0][0]*B[0][0]+A[0][1]*B[1][0];
-    t[0][1]=A[0][0]*B[0][1]+A[0][1]*B[1][1];
-    t[1][0]=A[1][0]*B[0][0]+A[1][1]*B[1][0];
-    t[1][1]=A[1][0]*B[0][1]+A[1][1]*B[1][1];
-    memcpy(C,t,sizeof(t));
-}
-
-static void mat_mul21(const float A[2][2], const float B[2], float C[2])
-{
-    float t[2]={0};
-    t[0]=A[0][0]*B[0]+A[0][1]*B[1];
-    t[1]=A[1][0]*B[0]+A[1][1]*B[1];
-    memcpy(C,t,sizeof(t));
-}
-
-static void mat_mul12(const float A[2], const float B[2][2], float C[2])
-{
-    float t[2]={0};
-    t[0]=A[0]*B[0][0]+A[1]*B[1][0];
-    t[1]=A[0]*B[0][1]+A[1]*B[1][1];
-    memcpy(C,t,sizeof(t));
-}
-
-static void mat_add22(const float A[2][2], const float B[2][2], float C[2][2])
-{
-    for(int i=0;i<2;i++)
-        for(int j=0;j<2;j++)
-            C[i][j]=A[i][j]+B[i][j];
-}
-
-void YawKF2_Init(YawKF2_t *kf, float dt, float Q_yaw, float Q_bias, float R_yaw)
-{
-    memset(kf,0,sizeof(YawKF2_t));
-    kf->dt = dt;
-    kf->R = R_yaw;
-
-    kf->Q[0][0] = Q_yaw;
-    kf->Q[1][1] = Q_bias;
-
-    mat_eye2(kf->P);
-    kf->P[0][0] = 0.1f;
-    kf->P[1][1] = 0.001f;
-}
-
-static void YawKF2_Predict(YawKF2_t *kf, float wz)
-{
-    float dt = kf->dt;
-    float *X = kf->X;
-    float yaw = X[0];
-    float bias = X[1];
-
-    // 状态预测
-    X[0] = wrap_pi(yaw + (wz - bias)*dt);
-    X[1] = bias;
-
-    // F
-    float F[2][2] = {
-        {1, -dt},
-        {0, 1}
-    };
-    float Ft[2][2] = {
-        {1, 0},
-        {-dt,1}
-    };
-    float FP[2][2], FPFt[2][2];
-    mat_mul22(F, kf->P, FP);
-    mat_mul22(FP, Ft, FPFt);
-    mat_add22(FPFt, kf->Q, kf->P);
-}
-
-static void YawKF2_Update(YawKF2_t *kf, float yaw_obs)
-{
-    float *X = kf->X;
-    float err = wrap_pi(yaw_obs - X[0]);
-
-    float H[2] = {1,0};
-    float HP[2];
-    HP[0] = H[0]*kf->P[0][0] + H[1]*kf->P[1][0];
-    HP[1] = H[0]*kf->P[0][1] + H[1]*kf->P[1][1];
-
-    float S = HP[0] * H[0] + HP[1] * H[1] + kf->R;
-    float invS = 1.0f / S;
-
-    float K[2];
-    K[0] = HP[0] * invS;
-    K[1] = HP[1] * invS;
-
-    // 修正状态
-    X[0] = wrap_pi(X[0] + K[0] * err);
-    X[1] = X[1] + K[1] * err;
-
-    // P = (I-KH)P
-    float KH[2][2];
-    KH[0][0]=K[0]*H[0]; KH[0][1]=K[0]*H[1];
-    KH[1][0]=K[1]*H[0]; KH[1][1]=K[1]*H[1];
-    float I_KH[2][2];
-    mat_eye2(I_KH);
-    I_KH[0][0]-=KH[0][0]; I_KH[0][1]-=KH[0][1];
-    I_KH[1][0]-=KH[1][0]; I_KH[1][1]-=KH[1][1];
-
-    float tmp[2][2];
-    mat_mul22(I_KH, kf->P, tmp);
-    memcpy(kf->P, tmp, sizeof(tmp));
-}
-
-/**
- * @param z[0] wz rad/s
- * @param z[1] yaw_obs rad
- * @param obs_valid 1有观测，0只预测
- */
-void YawKF2_Run(YawKF2_t *kf, float z[2], uint8_t obs_valid)
-{
-    YawKF2_Predict(kf, z[0]);
-    if(obs_valid)
-    {
-        YawKF2_Update(kf, z[1]);
-    }
-}
-
-#define PLANAR_PI               3.14159265358979323846f
-#define PLANAR_HALF_PI          1.57079632679489661923f
-#define PLANAR_DEG2RAD          (PLANAR_PI / 180.0f)
-#define PLANAR_G                9.80665f
-
-#define PLANAR_TILT_ALPHA       0.98f
-#define PLANAR_ACC_DEADBAND     0.03f
-#define PLANAR_STILL_ACC        0.20f
-#define PLANAR_STILL_GYRO       0.05f
-#define PLANAR_ZUPT_SAMPLES     20U
-#define PLANAR_BIAS_ALPHA       0.01f
-#define PLANAR_BIAS_LIMIT       0.50f
-#define PLANAR_MAX_SPEED        5.0f
 
 PlanarMotion_t planar_motion;
 
@@ -164,12 +49,80 @@ static float planar_clamp(float value, float limit)
     return value;
 }
 
-void PlanarMotion_Init(PlanarMotion_t *state)
+void PlanarMotion_Init(PlanarMotion_t *state,float dt,float Delta_X,float Delta_Y,float Delta_Z,float Delta_AX,float Delta_AY,float Delta_VX,float Delta_VY,float Delta_WZ,float Delta_GZ)
 {
+    float Delta_Q[3];
+    Delta_Q[0]=Delta_X;
+    Delta_Q[1]=Delta_Y;
+    Delta_Q[2]=Delta_Z;
+    float Delta_R[3];
+    Delta_R[0]=Delta_AX;
+    Delta_R[1]=Delta_AY;
+    Delta_R[2]=Delta_VX;
+    Delta_R[3]=Delta_VY;
+    Delta_R[4]=Delta_WZ;
+    Delta_R[5]=Delta_GZ;
     if (state == NULL) {
         return;
     }
     memset(state, 0, sizeof(*state));
+    arm_mat_init_f32(&X, 9, 1, X_buf);
+    arm_mat_init_f32(&A, 9, 9, A_buf);
+    arm_mat_init_f32(&A_T, 9, 9, A_T_buf);
+    arm_mat_init_f32(&AP, 9, 9, AP_buf);
+    arm_mat_init_f32(&P, 9, 9, P_buf);
+    arm_mat_init_f32(&APA_T, 9, 9, APA_T_buf);
+    arm_mat_init_f32(&Q, 9, 9, Q_buf);
+    arm_mat_init_f32(&H, 6, 9, H_buf);
+    arm_mat_init_f32(&HP, 6, 9, HP_buf);
+    arm_mat_init_f32(&H_T, 9, 6, H_T_buf);
+    arm_mat_init_f32(&HPH_T, 6, 6, HPH_T_buf);
+    arm_mat_init_f32(&S, 6, 6, S_buf);
+    arm_mat_init_f32(&PH_T, 9, 6, PH_T_buf);
+    arm_mat_init_f32(&R, 6, 6, R_buf);
+    arm_mat_init_f32(&K, 9, 6, K_buf);
+    arm_mat_init_f32(&HX, 6, 1, HX_buf);
+    arm_mat_init_f32(&Z, 6, 1, Z_buf);
+    arm_mat_init_f32(&Z_HX, 6, 1, Z_HX_buf);
+    arm_mat_init_f32(&KZ_HX, 9, 1, KZ_HX_buf);
+    arm_mat_init_f32(&I, 9, 9, I_buf);
+    arm_mat_init_f32(&KH, 9, 9, KH_buf);
+    arm_mat_init_f32(&I_KH, 9, 9, I_KH_buf);
+
+    for(uint8_t i=0;i<81;i+=10)
+    {
+        I_buf[i]=1;
+    }
+
+    for(uint8_t i=0;i<81;i+=30)
+    {
+        A_buf[i]=1;
+        A_buf[i+1]=dt;
+        A_buf[i+2]=0.5f*dt*dt;
+        A_buf[i+10]=1;
+        A_buf[i+11]=dt;
+        A_buf[i+20]=1;
+    }
+
+    H_buf[2]=H_buf[14]=H_buf[19]=H_buf[31]=H_buf[43]=H_buf[53]=1;
+
+    for(uint8_t i=0;i<3;i++)
+    {
+        Q_buf[30*i]=Delta_Q[i]*pow(dt,5)/20.0f;
+        Q_buf[30*i+1]=Delta_Q[i]*pow(dt,4)/8.0f;
+        Q_buf[30*i+2]=Delta_Q[i]*pow(dt,3)/6.0f;
+        Q_buf[30*i+9]=Delta_Q[i]*pow(dt,4)/8.0f;
+        Q_buf[30*i+10]=Delta_Q[i]*pow(dt,3)/3.0f;
+        Q_buf[30*i+11]=Delta_Q[i]*pow(dt,2)/2.0f;
+        Q_buf[30*i+18]=Delta_Q[i]*pow(dt,3)/6.0f;
+        Q_buf[30*i+19]=Delta_Q[i]*pow(dt,2)/2.0f;
+        Q_buf[30*i+20]=Delta_Q[i]*dt;
+    }
+
+    for(uint8_t i=0;i<6;i++)
+    {
+        R_buf[7*i]=Delta_R[i];
+    }
 }
 
 void PlanarMotion_Reset(PlanarMotion_t *state, float yaw_rad)
@@ -178,186 +131,44 @@ void PlanarMotion_Reset(PlanarMotion_t *state, float yaw_rad)
         return;
     }
 
-    PlanarMotion_Init(state);
+    //PlanarMotion_Init(state,0.1);
     state->yaw_rad = wrap_pi(yaw_rad);
 }
 
-void PlanarMotion_Update(PlanarMotion_t *state,
-                         float ax_mps2,
-                         float ay_mps2,
-                         float az_mps2,
-                         float gx_dps,
-                         float gy_dps,
-                         float gz_dps,
-                         float dt_s)
+void PlanarMotion_Update(PlanarMotion_t *state,float ax_mes,float ay_mes,float vx_mes,float vy_mes,float wz_mes,float gz_mes)
 {
-    float ax;
-    float ay;
-    float az;
-    float gx;
-    float gy;
-    float gz;
+    Z_buf[0]=ax_mes;
+    Z_buf[1]=ay_mes;
+    Z_buf[2]=vx_mes;
+    Z_buf[3]=vy_mes;
+    Z_buf[4]=wz_mes;
+    Z_buf[5]=gz_mes;
+    arm_status stat;
+    stat = arm_mat_mult_f32(&A, &X, &X);
 
-    float accel_norm;
-    float gravity_x;
-    float gravity_y;
-    float linear_x;
-    float linear_y;
-    float linear_norm;
-    float yaw_rate;
+    stat = arm_mat_trans_f32(&A,&A_T);
+    stat = arm_mat_mult_f32(&A, &P, &AP);
+    stat = arm_mat_mult_f32(&AP, &A_T, &APA_T);
+    stat = arm_mat_add_f32(&APA_T, &Q, &P);
 
-    float cos_yaw;
-    float sin_yaw;
-    float ax_world;
-    float ay_world;
-    float ax_mid;
-    float ay_mid;
-    float new_vx;
-    float new_vy;
+    stat = arm_mat_mult_f32(&H, &P, &HP);
+    stat = arm_mat_trans_f32(&H,&H_T);
+    stat = arm_mat_mult_f32(&HP, &H_T, &HPH_T);
+    stat = arm_mat_add_f32(&HPH_T, &R, &S);
 
-    if ((state == NULL) || (dt_s <= 0.0f) || (dt_s > 0.10f)) {
-        return;
+    stat = arm_mat_mult_f32(&P, &H_T, &PH_T);
+    stat = arm_mat_inverse_f32(&S,&S);
+    stat = arm_mat_mult_f32(&PH_T, &S, &K);
+
+    stat = arm_mat_mult_f32(&H, &X, &HX);
+    stat = arm_mat_sub_f32(&Z, &HX, &Z_HX);
+    stat = arm_mat_mult_f32(&K, &Z_HX, &KZ_HX);
+    stat = arm_mat_add_f32(&X, &KZ_HX, &X);
+
+    stat = arm_mat_mult_f32(&K, &H, &KH);
+    stat = arm_mat_sub_f32(&I, &KH, &I_KH);
+    stat = arm_mat_mult_f32(&I_KH, &P, &P);
+    if (stat != ARM_MATH_SUCCESS) {
+        // 维度错误 / 空指针
     }
-
-    ax = PLANAR_IMU_X_SIGN * ax_mps2;
-    ay = PLANAR_IMU_Y_SIGN * ay_mps2;
-    az = PLANAR_IMU_Z_SIGN * az_mps2;
-
-    gx = PLANAR_IMU_GYRO_X_SIGN * gx_dps * PLANAR_DEG2RAD;
-    gy = PLANAR_IMU_GYRO_Y_SIGN * gy_dps * PLANAR_DEG2RAD;
-    gz = PLANAR_IMU_GYRO_Z_SIGN * gz_dps * PLANAR_DEG2RAD;
-
-    /* 用加速度计修正 roll/pitch，用陀螺仪提供短时动态响应。 */
-    accel_norm = sqrtf(ax * ax + ay * ay + az * az);
-
-    if ((accel_norm > (0.5f * PLANAR_G)) &&
-        (accel_norm < (1.5f * PLANAR_G)))
-    {
-        float roll_acc = atan2f(ay, az);
-        float pitch_acc = atan2f(-ax, sqrtf(ay * ay + az * az));
-
-        if (state->attitude_valid == 0U) {
-            state->roll_rad = roll_acc;
-            state->pitch_rad = pitch_acc;
-            state->attitude_valid = 1U;
-        } else {
-            float roll_predict = state->roll_rad + gx * dt_s;
-            float pitch_predict = state->pitch_rad + gy * dt_s;
-
-            state->roll_rad =
-                PLANAR_TILT_ALPHA * roll_predict +
-                (1.0f - PLANAR_TILT_ALPHA) * roll_acc;
-
-            state->pitch_rad =
-                PLANAR_TILT_ALPHA * pitch_predict +
-                (1.0f - PLANAR_TILT_ALPHA) * pitch_acc;
-
-            state->roll_rad = wrap_pi(state->roll_rad);
-            state->pitch_rad =
-                planar_clamp(state->pitch_rad, PLANAR_HALF_PI);
-        }
-    }
-
-    /* 静止时加速度计测量到的是重力反作用力，这里计算车体系重力分量。 */
-    gravity_x = -PLANAR_G * sinf(state->pitch_rad);
-    gravity_y =  PLANAR_G * sinf(state->roll_rad) *
-                 cosf(state->pitch_rad);
-
-    linear_x = ax - gravity_x - state->accel_bias_x_mps2;
-    linear_y = ay - gravity_y - state->accel_bias_y_mps2;
-
-    yaw_rate = gz - state->gyro_bias_z_rad_s;
-    linear_norm = sqrtf(linear_x * linear_x + linear_y * linear_y);
-
-    /* 连续低加速度、低角速度后进入静止状态。 */
-    if ((state->attitude_valid != 0U) &&
-        (linear_norm < PLANAR_STILL_ACC) &&
-        (fabsf(yaw_rate) < PLANAR_STILL_GYRO))
-    {
-        if (state->still_samples < PLANAR_ZUPT_SAMPLES) {
-            state->still_samples++;
-        }
-    } else {
-        state->still_samples = 0U;
-    }
-
-    state->stationary =
-        (state->still_samples >= PLANAR_ZUPT_SAMPLES) ? 1U : 0U;
-
-    if (state->stationary != 0U) {
-        /* 静止时持续学习传感器残余零偏，并执行零速修正。 */
-        state->accel_bias_x_mps2 += PLANAR_BIAS_ALPHA * linear_x;
-        state->accel_bias_y_mps2 += PLANAR_BIAS_ALPHA * linear_y;
-        state->gyro_bias_z_rad_s += PLANAR_BIAS_ALPHA * yaw_rate;
-
-        state->accel_bias_x_mps2 =
-            planar_clamp(state->accel_bias_x_mps2, PLANAR_BIAS_LIMIT);
-        state->accel_bias_y_mps2 =
-            planar_clamp(state->accel_bias_y_mps2, PLANAR_BIAS_LIMIT);
-        state->gyro_bias_z_rad_s =
-            planar_clamp(state->gyro_bias_z_rad_s, PLANAR_BIAS_LIMIT);
-
-        linear_x = 0.0f;
-        linear_y = 0.0f;
-        state->vx_mps = 0.0f;
-        state->vy_mps = 0.0f;
-    }
-
-    if (fabsf(linear_x) < PLANAR_ACC_DEADBAND) {
-        linear_x = 0.0f;
-    }
-    if (fabsf(linear_y) < PLANAR_ACC_DEADBAND) {
-        linear_y = 0.0f;
-    }
-
-    if (state->stationary != 0U) {
-        yaw_rate = 0.0f;
-        state->last_yaw_rate_rad_s = 0.0f;
-    } else {
-        yaw_rate = gz - state->gyro_bias_z_rad_s;
-    }
-
-    /* 梯形积分计算 Yaw。 */
-    state->yaw_rad = wrap_pi(
-        state->yaw_rad +
-        0.5f * (state->last_yaw_rate_rad_s + yaw_rate) * dt_s);
-
-    state->last_yaw_rate_rad_s = yaw_rate;
-
-    /* 车体加速度旋转到世界坐标系。 */
-    cos_yaw = cosf(state->yaw_rad);
-    sin_yaw = sinf(state->yaw_rad);
-
-    ax_world = cos_yaw * linear_x - sin_yaw * linear_y;
-    ay_world = sin_yaw * linear_x + cos_yaw * linear_y;
-
-    if (state->stationary != 0U) {
-        ax_world = 0.0f;
-        ay_world = 0.0f;
-    }
-
-    state->ax_world_mps2 = ax_world;
-    state->ay_world_mps2 = ay_world;
-
-    if (state->stationary == 0U) {
-        ax_mid = 0.5f *
-                 (state->last_ax_world_mps2 + ax_world);
-        ay_mid = 0.5f *
-                 (state->last_ay_world_mps2 + ay_world);
-
-        new_vx = state->vx_mps + ax_mid * dt_s;
-        new_vy = state->vy_mps + ay_mid * dt_s;
-
-        new_vx = planar_clamp(new_vx, PLANAR_MAX_SPEED);
-        new_vy = planar_clamp(new_vy, PLANAR_MAX_SPEED);
-
-        state->x_m += 0.5f * (state->vx_mps + new_vx) * dt_s;
-        state->y_m += 0.5f * (state->vy_mps + new_vy) * dt_s;
-
-        state->vx_mps = new_vx;
-        state->vy_mps = new_vy;
-    }
-
-    state->last_ax_world_mps2 = ax_world;
-    state->last_ay_world_mps2 = ay_world;
 }
