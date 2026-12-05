@@ -4,28 +4,28 @@
 #include "arm_math.h"
 #include <stdint.h>
 
-float32_t X_buf[9];  // 9×1
-float32_t A_buf[81]; // 9×9
-float32_t A_T_buf[81]; // 9×9
-float32_t AP_buf[81]; // 9×9
-float32_t P_buf[81]; // 9×9
-float32_t APA_T_buf[81]; // 9×9
-float32_t Q_buf[81]; // 9×9
-float32_t H_buf[54]; // 6×9
-float32_t HP_buf[54]; // 6×9
-float32_t H_T_buf[54]; // 9×6
+float32_t X_buf[8];  // 8×1
+float32_t A_buf[64]; // 8×8
+float32_t A_T_buf[64]; // 8×8
+float32_t AP_buf[64]; // 8×8
+float32_t P_buf[64]; // 8×8
+float32_t APA_T_buf[64]; // 8×8
+float32_t Q_buf[64]; // 8×8
+float32_t H_buf[48]; // 6×8
+float32_t HP_buf[48]; // 6×8
+float32_t H_T_buf[48]; // 8×6
 float32_t HPH_T_buf[36]; // 6×6
 float32_t S_buf[36]; // 6×6
-float32_t PH_T_buf[54]; // 9×6
+float32_t PH_T_buf[48]; // 8×6
 float32_t R_buf[36]; // 6×6
-float32_t K_buf[54]; // 9×6
+float32_t K_buf[48]; // 8×6
 float32_t HX_buf[6]; // 6×1
 float32_t Z_buf[6]; // 6×1
 float32_t Z_HX_buf[6]; // 6×1
-float32_t KZ_HX_buf[9]; // 9×1
-float32_t I_buf[81]; // 9×9
-float32_t KH_buf[81]; // 9×9
-float32_t I_KH_buf[81]; // 9×9
+float32_t KZ_HX_buf[8]; // 8×1
+float32_t I_buf[64]; // 8×8
+float32_t KH_buf[64]; // 8×8
+float32_t I_KH_buf[64]; // 8×8
 
 arm_matrix_instance_f32 X,A,A_T,AP,P,APA_T,Q,R,H,HP,H_T,HPH_T,S,PH_T,K,HX,Z,Z_HX,KZ_HX,I,KH,I_KH;
 
@@ -66,58 +66,67 @@ void PlanarMotion_Init(PlanarMotion_t *state,float dt,float Delta_X,float Delta_
         return;
     }
     memset(state, 0, sizeof(*state));
-    arm_mat_init_f32(&X, 9, 1, X_buf);
-    arm_mat_init_f32(&A, 9, 9, A_buf);
-    arm_mat_init_f32(&A_T, 9, 9, A_T_buf);
-    arm_mat_init_f32(&AP, 9, 9, AP_buf);
-    arm_mat_init_f32(&P, 9, 9, P_buf);
-    arm_mat_init_f32(&APA_T, 9, 9, APA_T_buf);
-    arm_mat_init_f32(&Q, 9, 9, Q_buf);
-    arm_mat_init_f32(&H, 6, 9, H_buf);
-    arm_mat_init_f32(&HP, 6, 9, HP_buf);
-    arm_mat_init_f32(&H_T, 9, 6, H_T_buf);
+    arm_mat_init_f32(&X, 8, 1, X_buf);
+    arm_mat_init_f32(&A, 8, 8, A_buf);
+    arm_mat_init_f32(&A_T, 8, 8, A_T_buf);
+    arm_mat_init_f32(&AP, 8, 8, AP_buf);
+    arm_mat_init_f32(&P, 8, 8, P_buf);
+    arm_mat_init_f32(&APA_T, 8, 8, APA_T_buf);
+    arm_mat_init_f32(&Q, 8, 8, Q_buf);
+    arm_mat_init_f32(&H, 6, 8, H_buf);
+    arm_mat_init_f32(&HP, 6, 8, HP_buf);
+    arm_mat_init_f32(&H_T, 8, 6, H_T_buf);
     arm_mat_init_f32(&HPH_T, 6, 6, HPH_T_buf);
     arm_mat_init_f32(&S, 6, 6, S_buf);
-    arm_mat_init_f32(&PH_T, 9, 6, PH_T_buf);
+    arm_mat_init_f32(&PH_T, 8, 6, PH_T_buf);
     arm_mat_init_f32(&R, 6, 6, R_buf);
-    arm_mat_init_f32(&K, 9, 6, K_buf);
+    arm_mat_init_f32(&K, 8, 6, K_buf);
     arm_mat_init_f32(&HX, 6, 1, HX_buf);
     arm_mat_init_f32(&Z, 6, 1, Z_buf);
     arm_mat_init_f32(&Z_HX, 6, 1, Z_HX_buf);
-    arm_mat_init_f32(&KZ_HX, 9, 1, KZ_HX_buf);
-    arm_mat_init_f32(&I, 9, 9, I_buf);
-    arm_mat_init_f32(&KH, 9, 9, KH_buf);
-    arm_mat_init_f32(&I_KH, 9, 9, I_KH_buf);
+    arm_mat_init_f32(&KZ_HX, 8, 1, KZ_HX_buf);
+    arm_mat_init_f32(&I, 8, 8, I_buf);
+    arm_mat_init_f32(&KH, 8, 8, KH_buf);
+    arm_mat_init_f32(&I_KH, 8, 8, I_KH_buf);
 
-    for(uint8_t i=0;i<81;i+=10)
+    for(uint8_t i=0;i<64;i+=9)
     {
         I_buf[i]=1;
     }
 
-    for(uint8_t i=0;i<81;i+=30)
+    for(uint8_t i=0;i<2;i++)
     {
-        A_buf[i]=1;
-        A_buf[i+1]=dt;
-        A_buf[i+2]=0.5f*dt*dt;
-        A_buf[i+10]=1;
-        A_buf[i+11]=dt;
-        A_buf[i+20]=1;
+        A_buf[27*i]=1;
+        A_buf[27*i+1]=dt;
+        A_buf[27*i+2]=0.5f*dt*dt;
+        A_buf[27*i+9]=1;
+        A_buf[27*i+10]=dt;
+        A_buf[27*i+18]=1;
     }
 
-    H_buf[2]=H_buf[14]=H_buf[19]=H_buf[31]=H_buf[43]=H_buf[53]=1;
+    A_buf[54]=1;
+    A_buf[55]=dt;
+    A_buf[63]=1;
 
-    for(uint8_t i=0;i<3;i++)
+    H_buf[2]=H_buf[13]=H_buf[17]=H_buf[28]=H_buf[39]=H_buf[47]=1;
+
+    for(uint8_t i=0;i<2;i++)
     {
-        Q_buf[30*i]=Delta_Q[i]*pow(dt,5)/20.0f;
-        Q_buf[30*i+1]=Delta_Q[i]*pow(dt,4)/8.0f;
-        Q_buf[30*i+2]=Delta_Q[i]*pow(dt,3)/6.0f;
-        Q_buf[30*i+9]=Delta_Q[i]*pow(dt,4)/8.0f;
-        Q_buf[30*i+10]=Delta_Q[i]*pow(dt,3)/3.0f;
-        Q_buf[30*i+11]=Delta_Q[i]*pow(dt,2)/2.0f;
-        Q_buf[30*i+18]=Delta_Q[i]*pow(dt,3)/6.0f;
-        Q_buf[30*i+19]=Delta_Q[i]*pow(dt,2)/2.0f;
-        Q_buf[30*i+20]=Delta_Q[i]*dt;
+        Q_buf[27*i]=Delta_Q[i]*pow(dt,5)/20.0f;
+        Q_buf[27*i+1]=Delta_Q[i]*pow(dt,4)/8.0f;
+        Q_buf[27*i+2]=Delta_Q[i]*pow(dt,3)/6.0f;
+        Q_buf[27*i+8]=Delta_Q[i]*pow(dt,4)/8.0f;
+        Q_buf[27*i+9]=Delta_Q[i]*pow(dt,3)/3.0f;
+        Q_buf[27*i+10]=Delta_Q[i]*pow(dt,2)/2.0f;
+        Q_buf[27*i+16]=Delta_Q[i]*pow(dt,3)/6.0f;
+        Q_buf[27*i+17]=Delta_Q[i]*pow(dt,2)/2.0f;
+        Q_buf[27*i+18]=Delta_Q[i]*dt;
     }
+
+    Q_buf[54]=Delta_Q[2]*pow(dt,3)/3.0f;
+    Q_buf[55]=Delta_Q[2]*pow(dt,2)/2.0f;
+    Q_buf[62]=Delta_Q[2]*pow(dt,2)/2.0f;
+    Q_buf[63]=Delta_Q[2]*dt;
 
     for(uint8_t i=0;i<6;i++)
     {
@@ -127,12 +136,7 @@ void PlanarMotion_Init(PlanarMotion_t *state,float dt,float Delta_X,float Delta_
 
 void PlanarMotion_Reset(PlanarMotion_t *state, float yaw_rad)
 {
-    if (state == NULL) {
-        return;
-    }
-
-    //PlanarMotion_Init(state,0.1);
-    state->yaw_rad = wrap_pi(yaw_rad);
+    memset(X_buf, 0, sizeof(X_buf));
 }
 
 void PlanarMotion_Update(PlanarMotion_t *state,float ax_mes,float ay_mes,float vx_mes,float vy_mes,float wz_mes,float gz_mes)

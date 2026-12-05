@@ -37,8 +37,6 @@ float ab_filter(AB_FILTER_t * const ab, int16_t Z)
     return ab->x;
 }
 
-Kalman1D_t Kalman1D_AX,Kalman1D_AY,Kalman1D_AZ,Kalman1D_GX,Kalman1D_GY,Kalman1D_GZ;
-
 void Kalman1D_Init(Kalman1D_t * const kf, float Q, float R, float init_x)
 {
     if(kf == NULL) return;  // 空指针保护

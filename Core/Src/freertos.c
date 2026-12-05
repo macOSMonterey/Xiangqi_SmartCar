@@ -19,6 +19,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "FreeRTOS.h"
+#include "cmsis_os2.h"
 #include "task.h"
 #include "main.h"
 #include "cmsis_os.h"
@@ -57,8 +58,7 @@
 /* USER CODE BEGIN Variables */
 extern Motor_t motor[4];
 extern MPU6050_t MPU6050;
-extern Kalman1D_t Kalman1D_AX,Kalman1D_AY,Kalman1D_AZ,Kalman1D_GX,Kalman1D_GY,Kalman1D_GZ;
-YawKF2_t yaw_kf;
+Kalman1D_t Kalman1D_AX,Kalman1D_AY,Kalman1D_AZ,Kalman1D_GX,Kalman1D_GY,Kalman1D_GZ,Kalman1D_Temp;
 float cpu_usage;
 volatile uint32_t ulHighFrequencyTimerTicks = 0;
 extern Chassis_t Chassis_Move;
@@ -308,6 +308,7 @@ void ReadMotor(void *argument)
 void Chassis(void *argument)
 {
   /* USER CODE BEGIN Chassis */
+  osDelay(10000);
   uint32_t tick = osKernelGetTickCount();
   uint8_t T_ms = 10;
   /* Infinite loop */
@@ -352,7 +353,6 @@ void IMU(void *argument)
 
     /* 等待 MPUmeasure 完成初始化并产生有效滤波数据。 */
   PlanarMotion_Reset(&planar_motion, 0.0f);
-  osDelay(300U);
 
   /* Infinite loop */
   for (;;) {
@@ -365,12 +365,12 @@ void IMU(void *argument)
 
     osMutexAcquire(MPU6050_MutexHandle, osWaitForever);
 
-    ax = MPU6050.filteredData.Accel_X;
-    ay = MPU6050.filteredData.Accel_Y;
+    ax = -MPU6050.filteredData.Accel_X;
+    ay = -MPU6050.filteredData.Accel_Y;
     vx = Chassis_Move.Chassis_Current_Speed.vx/100.0f;
     vy = Chassis_Move.Chassis_Current_Speed.vy/100.0f;
-    wz = Chassis_Move.Chassis_Current_Speed.vz/100.0f;
-    gz = MPU6050.filteredData.Gyro_Z;
+    wz = Chassis_Move.Chassis_Current_Speed.vz;
+    gz = MPU6050.filteredData.Gyro_Z/180.0f*M_PI;
 
     osMutexRelease(MPU6050_MutexHandle);
 
@@ -397,6 +397,7 @@ void MPUmeasure(void *argument)
   Kalman1D_Init(&Kalman1D_GX, 0.2f, 2.0f, 0);
   Kalman1D_Init(&Kalman1D_GY, 0.2f, 2.0f, 0);
   Kalman1D_Init(&Kalman1D_GZ, 0.2f, 2.0f, 0);
+  Kalman1D_Init(&Kalman1D_Temp, 0.2f, 2.0f, 0);
   MPU6050_ConfigInit();
   MPU6050_Init();
   MPU6050_GetID(&MPU6050);
@@ -430,6 +431,7 @@ void MPUmeasure(void *argument)
       MPU6050.filteredData.Gyro_X=kalman_filter(&Kalman1D_GX, MPU6050.data.Gyro_X);
       MPU6050.filteredData.Gyro_Y=kalman_filter(&Kalman1D_GY, MPU6050.data.Gyro_Y);
       MPU6050.filteredData.Gyro_Z=kalman_filter(&Kalman1D_GZ, MPU6050.data.Gyro_Z);
+      MPU6050.filteredData.Temp=kalman_filter(&Kalman1D_Temp, MPU6050.data.Temp);
     }
     osMutexRelease(MPU6050_MutexHandle);
     if (fail_count >= 3) 
@@ -472,6 +474,11 @@ void Key(void *argument)
         if ((osKernelGetTickCount() - press_time) >= 2000) {
           osMutexAcquire(MPU6050_MutexHandle, osWaitForever);
           if(MPU6050_Calibrate(&MPU6050, 500)!=HAL_OK)HAL_GPIO_WritePin(GPIOA,GPIO_PIN_6,GPIO_PIN_RESET);
+          else
+          {
+            HAL_GPIO_WritePin(GPIOA,GPIO_PIN_6,GPIO_PIN_SET);
+            PlanarMotion_Reset(&planar_motion, 0.0f);
+          }
           osSemaphoreAcquire(sem_KeyPressedHandle, 0);
           osMutexRelease(MPU6050_MutexHandle);
           break;

@@ -132,14 +132,14 @@ typedef struct {
 
 // 定义整车运动状态结构体
 typedef struct {
-    float x;      // 前后平移速度 (m/s) 前为正
-    float y;      // 左右平移速度 (m/s) 左为正
+    float x;      // 前后平移速度 (cm/s) 前为正
+    float y;      // 左右平移速度 (cm/s) 左为正
     float yaw;      // 自转速度 (rad/s 或 自定义单位) 逆时针为正
 } Chassis_Pos_t;
 
 typedef struct {
-    float vx;      // 前后平移速度 (m/s) 前为正
-    float vy;      // 左右平移速度 (m/s) 左为正
+    float vx;      // 前后平移速度 (cm/s) 前为正
+    float vy;      // 左右平移速度 (cm/s) 左为正
     float vz;      // 自转速度 (rad/s 或 自定义单位) 逆时针为正
 } Chassis_Speed_t;
 
