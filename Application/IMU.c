@@ -134,9 +134,10 @@ void PlanarMotion_Init(PlanarMotion_t *state,float dt,float Delta_X,float Delta_
     }
 }
 
-void PlanarMotion_Reset(PlanarMotion_t *state, float yaw_rad)
+void PlanarMotion_Reset(PlanarMotion_t *state)
 {
     memset(X_buf, 0, sizeof(X_buf));
+    memset(state, 0, sizeof(PlanarMotion_t));
 }
 
 void PlanarMotion_Update(PlanarMotion_t *state,float ax_mes,float ay_mes,float vx_mes,float vy_mes,float wz_mes,float gz_mes)
@@ -175,4 +176,13 @@ void PlanarMotion_Update(PlanarMotion_t *state,float ax_mes,float ay_mes,float v
     if (stat != ARM_MATH_SUCCESS) {
         // 维度错误 / 空指针
     }
+    X_buf[6]=wrap_pi(X_buf[6]);
+    state->x_m=X_buf[0];
+    state->vx_mps=X_buf[1];
+    state->ax_world_mps2=X_buf[2];
+    state->y_m=X_buf[3];
+    state->vy_mps=X_buf[4];
+    state->ay_world_mps2=X_buf[5];
+    state->yaw_rad=X_buf[6];
+    state->wz_mps=X_buf[7];
 }

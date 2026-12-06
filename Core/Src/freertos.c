@@ -116,14 +116,14 @@ const osThreadAttr_t referee_task_attributes = {
 osThreadId_t cpu_monitor_taskHandle;
 const osThreadAttr_t cpu_monitor_task_attributes = {
   .name = "cpu_monitor_task",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for Decision_Task */
 osThreadId_t Decision_TaskHandle;
 const osThreadAttr_t Decision_Task_attributes = {
   .name = "Decision_Task",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityNormal,
 };
 /* Definitions for Laser_Task */
@@ -352,25 +352,18 @@ void IMU(void *argument)
   PlanarMotion_Init(&planar_motion,T_dt,Q_Delta_X,Q_Delta_Y,Q_Delta_Z,R_Delta_AX,R_Delta_AY,R_Delta_VX,R_Delta_VY,R_Delta_WZ,R_Delta_GZ);
 
     /* 等待 MPUmeasure 完成初始化并产生有效滤波数据。 */
-  PlanarMotion_Reset(&planar_motion, 0.0f);
+  PlanarMotion_Reset(&planar_motion);
 
   /* Infinite loop */
   for (;;) {
-    float ax;
-    float ay;
-    float vx;
-    float vy;
-    float wz;
-    float gz;
-
     osMutexAcquire(MPU6050_MutexHandle, osWaitForever);
 
-    ax = -MPU6050.filteredData.Accel_X;
-    ay = -MPU6050.filteredData.Accel_Y;
-    vx = Chassis_Move.Chassis_Current_Speed.vx/100.0f;
-    vy = Chassis_Move.Chassis_Current_Speed.vy/100.0f;
-    wz = Chassis_Move.Chassis_Current_Speed.vz;
-    gz = MPU6050.filteredData.Gyro_Z/180.0f*M_PI;
+    float ax = -MPU6050.filteredData.Accel_X;
+    float ay = -MPU6050.filteredData.Accel_Y;
+    float vx = Chassis_Move.Chassis_Current_Speed.vx/100.0f;
+    float vy = Chassis_Move.Chassis_Current_Speed.vy/100.0f;
+    float wz = Chassis_Move.Chassis_Current_Speed.vz;
+    float gz = MPU6050.filteredData.Gyro_Z/180.0f*M_PI;
 
     osMutexRelease(MPU6050_MutexHandle);
 
@@ -477,7 +470,7 @@ void Key(void *argument)
           else
           {
             HAL_GPIO_WritePin(GPIOA,GPIO_PIN_6,GPIO_PIN_SET);
-            PlanarMotion_Reset(&planar_motion, 0.0f);
+            PlanarMotion_Reset(&planar_motion);
           }
           osSemaphoreAcquire(sem_KeyPressedHandle, 0);
           osMutexRelease(MPU6050_MutexHandle);
@@ -529,15 +522,13 @@ void cpu_monitor(void *argument)
 void Decision(void *argument)
 {
   /* USER CODE BEGIN Decision */
-  uint32_t tick;
-
-  //Decision_Init();
-  tick = osKernelGetTickCount();
+  Decision_Init();
+  uint32_t tick = osKernelGetTickCount();
 
   /* Infinite loop */
   for(;;)
   {
-    //Decision_Update();
+    Decision_Update();
     tick += pdMS_TO_TICKS(10U);
     osDelayUntil(tick);
   }

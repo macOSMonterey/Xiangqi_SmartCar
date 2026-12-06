@@ -208,9 +208,9 @@ float PID_calc(pid_type_def *pid,float fdb,float set)
 void Chassis_Ctrl(void)
 {
 	//Get_REMOTE(&(Chassis_Move.Chassis_Target_Pos.x),&(Chassis_Move.Chassis_Target_Pos.y),&(Chassis_Move.Chassis_Target_Pos.yaw));
-	Chassis_Move.Chassis_Target_Pos.x=0;
-	Chassis_Move.Chassis_Target_Pos.y=0;
-	Chassis_Move.Chassis_Target_Pos.yaw=M_PI/4;
+	//Chassis_Move.Chassis_Target_Pos.x=0;
+	//Chassis_Move.Chassis_Target_Pos.y=0;
+	//Chassis_Move.Chassis_Target_Pos.yaw=M_PI/4;
 	Chassis_Move.Chassis_Target_Speed.vx=PID_calc(&(Chassis_Move.Chassis_POS_X_PID),Chassis_Move.Chassis_Current_Pos.x,Chassis_Move.Chassis_Target_Pos.x);
 	Chassis_Move.Chassis_Target_Speed.vy=PID_calc(&(Chassis_Move.Chassis_POS_Y_PID),Chassis_Move.Chassis_Current_Pos.y,Chassis_Move.Chassis_Target_Pos.y);
 	Chassis_Move.Chassis_Target_Speed.vz=PID_calc(&(Chassis_Move.Chassis_POS_Z_PID),Chassis_Move.Chassis_Current_Pos.yaw,Chassis_Move.Chassis_Target_Pos.yaw);

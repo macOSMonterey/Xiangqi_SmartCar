@@ -9,18 +9,20 @@ typedef enum
     DECISION_STATE_OFFLINE = 0,
     DECISION_STATE_SCAN_TARGET,
     DECISION_STATE_GO_TO_TARGET,
-    DECISION_STATE_PUSH_TARGET
+    DECISION_STATE_PUSH_TARGET,
+    DECISION_STATE_COMPLETE_TARGET
 } DecisionState_t;
 
 void Decision_Init(void);
 void Decision_Update(void);
 
 /*
- * 目标位姿使用世界坐标系，长度单位为 m，角度单位为 rad。
+ * 目标位姿直接使用 Chassis_Move.Chassis_Target_Pos 的坐标约定：
+ * x/y 单位为 cm，yaw 单位为 rad。
  * 返回 1 表示目标有效，返回 0 表示参数无效。
  */
-uint8_t Decision_SetTarget(float world_x_m,
-                           float world_y_m,
+uint8_t Decision_SetTarget(float world_x_cm,
+                           float world_y_cm,
                            float world_yaw_rad);
 
 void Decision_ClearTarget(void);
@@ -38,12 +40,7 @@ uint8_t Decision_IsUpperComputerOnline(void);
 uint8_t Decision_IsTargetValid(void);
 float Decision_GetDistanceToTarget(void);
 
-/*
- * 获取状态机生成的车体速度指令。
- * vx：向前为正，m/s
- * vy：向左为正，m/s
- * vz：逆时针为正，rad/s
- */
-void Decision_GetChassisCommand(Chassis_Speed_t *speed);
+/* 获取状态机当前写入底盘的目标位姿。 */
+void Decision_GetChassisTarget(Chassis_Pos_t *target);
 
 #endif

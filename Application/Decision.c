@@ -1,6 +1,6 @@
 #include "Decision.h"
-#include "IMU.h"
 #include "detect_task.h"
+#include "referee.h"
 
 #include "FreeRTOS.h"
 #include "task.h"
@@ -9,39 +9,37 @@
 
 #define DECISION_PI                     3.14159265358979323846f
 #define DECISION_COMM_TIMEOUT_MS        1000U
+#define DECISION_DEFAULT_PERIOD_S       0.01f
+#define DECISION_FEEDBACK_RETRY_MS      200U
 
 #define DECISION_SCAN_YAW_RATE_RAD_S    0.35f
 #define DECISION_SCAN_REVERSE_MS        3000U
 
-#define DECISION_GO_KP_XY               0.90f
-#define DECISION_GO_KD_XY               0.18f
-#define DECISION_GO_KP_YAW              1.60f
-#define DECISION_GO_KD_YAW              0.08f
-#define DECISION_GO_MAX_SPEED_MPS       0.35f
-#define DECISION_GO_MAX_YAW_RATE_RAD_S  1.20f
-
-#define DECISION_ARRIVE_DISTANCE_M      0.040f
+#define DECISION_ARRIVE_DISTANCE_CM     2.0f
 #define DECISION_ARRIVE_YAW_RAD         (5.0f * DECISION_PI / 180.0f)
 
-#define DECISION_PUSH_SPEED_MPS         0.20f
-#define DECISION_PUSH_KP_YAW            1.00f
-#define DECISION_PUSH_KD_YAW            0.05f
+#define DECISION_PUSH_DISTANCE_CM       15.0f
+#define DECISION_PUSH_ARRIVE_CM         1.0f
 #define DECISION_PUSH_TIME_MS           1500U
 
 static volatile DecisionState_t decision_state = DECISION_STATE_OFFLINE;
+static DecisionState_t decision_state_before_offline =
+    DECISION_STATE_SCAN_TARGET;
 static uint32_t decision_state_enter_tick = 0U;
+static uint32_t decision_last_update_tick = 0U;
+static uint32_t decision_last_report_tick = 0U;
+static uint8_t decision_complete_reported = 0U;
 
-static volatile float decision_target_x_m = 0.0f;
-static volatile float decision_target_y_m = 0.0f;
+static volatile float decision_target_x_cm = 0.0f;
+static volatile float decision_target_y_cm = 0.0f;
 static volatile float decision_target_yaw_rad = 0.0f;
 static volatile uint8_t decision_target_valid = 0U;
 
-static volatile float decision_cmd_vx = 0.0f;
-static volatile float decision_cmd_vy = 0.0f;
-static volatile float decision_cmd_vz = 0.0f;
-
+static float decision_scan_yaw_rad = 0.0f;
+static float decision_push_target_x_cm = 0.0f;
+static float decision_push_target_y_cm = 0.0f;
 static float decision_push_yaw_rad = 0.0f;
-/*
+
 static float Decision_WrapPi(float angle)
 {
     while (angle > DECISION_PI)
@@ -57,41 +55,87 @@ static float Decision_WrapPi(float angle)
     return angle;
 }
 
-static float Decision_Clamp(float value, float limit)
-{
-    if (value > limit)
-    {
-        return limit;
-    }
-
-    if (value < -limit)
-    {
-        return -limit;
-    }
-
-    return value;
-}
-
-static void Decision_SetCommand(float vx, float vy, float vz)
+static void Decision_ReadCurrentPose(float *x_cm,
+                                     float *y_cm,
+                                     float *yaw_rad)
 {
     taskENTER_CRITICAL();
-    decision_cmd_vx = vx;
-    decision_cmd_vy = vy;
-    decision_cmd_vz = vz;
+    if (x_cm != NULL)
+    {
+        *x_cm = Chassis_Move.Chassis_Current_Pos.x;
+    }
+
+    if (y_cm != NULL)
+    {
+        *y_cm = Chassis_Move.Chassis_Current_Pos.y;
+    }
+
+    if (yaw_rad != NULL)
+    {
+        *yaw_rad = Chassis_Move.Chassis_Current_Pos.yaw;
+    }
+
     taskEXIT_CRITICAL();
 }
 
-static void Decision_Stop(void)
+static void Decision_WriteTargetPose(float x_cm,
+                                     float y_cm,
+                                     float yaw_rad)
 {
-    Decision_SetCommand(0.0f, 0.0f, 0.0f);
+    taskENTER_CRITICAL();
+    Chassis_Move.Chassis_Target_Pos.x = x_cm;
+    Chassis_Move.Chassis_Target_Pos.y = y_cm;
+    Chassis_Move.Chassis_Target_Pos.yaw =
+        Decision_WrapPi(yaw_rad);
+    taskEXIT_CRITICAL();
+}
+
+static void Decision_WriteCurrentAsTarget(void)
+{
+    float current_x_cm;
+    float current_y_cm;
+    float current_yaw_rad;
+
+    Decision_ReadCurrentPose(&current_x_cm,
+                             &current_y_cm,
+                             &current_yaw_rad);
+
+    Decision_WriteTargetPose(current_x_cm,
+                             current_y_cm,
+                             current_yaw_rad);
 }
 
 static void Decision_EnterState(DecisionState_t new_state, uint32_t now_tick)
 {
+    float current_x_cm;
+    float current_y_cm;
+    float current_yaw_rad;
+
+    Decision_ReadCurrentPose(&current_x_cm,
+                             &current_y_cm,
+                             &current_yaw_rad);
+
     taskENTER_CRITICAL();
+    if (new_state == DECISION_STATE_SCAN_TARGET)
+    {
+        decision_scan_yaw_rad = current_yaw_rad;
+    }
+
     if (new_state == DECISION_STATE_PUSH_TARGET)
     {
-        decision_push_yaw_rad = planar_motion.yaw_rad;
+        decision_push_yaw_rad = current_yaw_rad;
+        decision_push_target_x_cm =
+            current_x_cm +
+            DECISION_PUSH_DISTANCE_CM * cosf(current_yaw_rad);
+        decision_push_target_y_cm =
+            current_y_cm +
+            DECISION_PUSH_DISTANCE_CM * sinf(current_yaw_rad);
+    }
+
+    if (new_state == DECISION_STATE_COMPLETE_TARGET)
+    {
+        decision_complete_reported = 0U;
+        decision_last_report_tick = 0U;
     }
 
     decision_state = new_state;
@@ -105,10 +149,10 @@ static uint8_t Decision_UpperComputerOnline(void)
     uint32_t now_tick;
     uint32_t last_receive_tick;
 
-    *//*
+    /*
      * 当前工程没有统一创建 detect_task，因此这里直接使用 REFEREE_TOE
      * 的接收时间做超时判断，不能只依赖 toe_is_error()。
-     *//*
+     */
     error_list = get_error_list_point();
     now_tick = xTaskGetTickCount();
     last_receive_tick = error_list[REFEREE_TOE].new_time;
@@ -126,32 +170,39 @@ void Decision_Init(void)
 {
     uint32_t now_tick = xTaskGetTickCount();
 
-    decision_target_x_m = 0.0f;
-    decision_target_y_m = 0.0f;
+    decision_target_x_cm = 0.0f;
+    decision_target_y_cm = 0.0f;
     decision_target_yaw_rad = 0.0f;
     decision_target_valid = 0U;
+    decision_scan_yaw_rad = 0.0f;
+    decision_push_target_x_cm = 0.0f;
+    decision_push_target_y_cm = 0.0f;
     decision_push_yaw_rad = 0.0f;
+    decision_complete_reported = 0U;
+    decision_last_report_tick = 0U;
 
     decision_state = DECISION_STATE_OFFLINE;
+    decision_state_before_offline = DECISION_STATE_SCAN_TARGET;
     decision_state_enter_tick = now_tick;
+    decision_last_update_tick = now_tick;
 
-    Decision_Stop();
+    Decision_WriteCurrentAsTarget();
 }
 
-uint8_t Decision_SetTarget(float world_x_m,
-                           float world_y_m,
+uint8_t Decision_SetTarget(float world_x_cm,
+                           float world_y_cm,
                            float world_yaw_rad)
 {
-    if ((isfinite(world_x_m) == 0) ||
-        (isfinite(world_y_m) == 0) ||
+    if ((isfinite(world_x_cm) == 0) ||
+        (isfinite(world_y_cm) == 0) ||
         (isfinite(world_yaw_rad) == 0))
     {
         return 0U;
     }
 
     taskENTER_CRITICAL();
-    decision_target_x_m = world_x_m;
-    decision_target_y_m = world_y_m;
+    decision_target_x_cm = world_x_cm;
+    decision_target_y_cm = world_y_cm;
     decision_target_yaw_rad = Decision_WrapPi(world_yaw_rad);
     decision_target_valid = 1U;
     taskEXIT_CRITICAL();
@@ -172,7 +223,7 @@ void Decision_RequestScan(void)
 
     Decision_ClearTarget();
     Decision_EnterState(DECISION_STATE_SCAN_TARGET, now_tick);
-    Decision_Stop();
+    Decision_WriteCurrentAsTarget();
 }
 
 uint8_t Decision_RequestPush(void)
@@ -214,30 +265,31 @@ float Decision_GetDistanceToTarget(void)
 {
     float target_x;
     float target_y;
+    float current_x;
+    float current_y;
     float distance;
 
     taskENTER_CRITICAL();
-    target_x = decision_target_x_m;
-    target_y = decision_target_y_m;
+    target_x = decision_target_x_cm;
+    target_y = decision_target_y_cm;
     taskEXIT_CRITICAL();
 
-    distance = hypotf(target_x - planar_motion.x_m,
-                      target_y - planar_motion.y_m);
+    Decision_ReadCurrentPose(&current_x, &current_y, NULL);
+    distance = hypotf(target_x - current_x,
+                      target_y - current_y);
 
     return distance;
 }
 
-void Decision_GetChassisCommand(Chassis_Speed_t *speed)
+void Decision_GetChassisTarget(Chassis_Pos_t *target)
 {
-    if (speed == NULL)
+    if (target == NULL)
     {
         return;
     }
 
     taskENTER_CRITICAL();
-    speed->vx = decision_cmd_vx;
-    speed->vy = decision_cmd_vy;
-    speed->vz = decision_cmd_vz;
+    *target = Chassis_Move.Chassis_Target_Pos;
     taskEXIT_CRITICAL();
 }
 
@@ -253,6 +305,8 @@ const char *Decision_GetStateName(DecisionState_t state)
             return "GO_TO_TARGET";
         case DECISION_STATE_PUSH_TARGET:
             return "PUSH_TARGET";
+        case DECISION_STATE_COMPLETE_TARGET:
+            return "COMPLETE_TARGET";
         default:
             return "UNKNOWN";
     }
@@ -261,27 +315,49 @@ const char *Decision_GetStateName(DecisionState_t state)
 void Decision_Update(void)
 {
     uint32_t now_tick = xTaskGetTickCount();
+    uint32_t update_elapsed_ticks;
     uint32_t state_elapsed_ms;
+    float dt_s;
     DecisionState_t state;
-    Chassis_Speed_t command;
-
     float target_x;
     float target_y;
     float target_yaw;
     uint8_t target_valid;
+    float current_x_cm;
+    float current_y_cm;
+    float current_yaw_rad;
 
-    command.vx = 0.0f;
-    command.vy = 0.0f;
-    command.vz = 0.0f;
+    update_elapsed_ticks = now_tick - decision_last_update_tick;
+    decision_last_update_tick = now_tick;
+    dt_s = (float)update_elapsed_ticks * 1000.0f /
+           (float)configTICK_RATE_HZ * 0.001f;
+
+    if ((dt_s <= 0.0f) || (dt_s > 0.10f))
+    {
+        dt_s = DECISION_DEFAULT_PERIOD_S;
+    }
 
     if (Decision_UpperComputerOnline() == 0U)
     {
-        if (Decision_GetState() != DECISION_STATE_OFFLINE)
+        DecisionState_t current_state = Decision_GetState();
+
+        if (current_state != DECISION_STATE_OFFLINE)
         {
+            if (current_state == DECISION_STATE_COMPLETE_TARGET)
+            {
+                decision_state_before_offline =
+                    DECISION_STATE_COMPLETE_TARGET;
+            }
+            else
+            {
+                decision_state_before_offline =
+                    DECISION_STATE_SCAN_TARGET;
+            }
+
             Decision_EnterState(DECISION_STATE_OFFLINE, now_tick);
         }
 
-        Decision_Stop();
+        Decision_WriteCurrentAsTarget();
         return;
     }
 
@@ -289,8 +365,8 @@ void Decision_Update(void)
     state = decision_state;
     state_elapsed_ms =
         (uint32_t)(now_tick - decision_state_enter_tick);
-    target_x = decision_target_x_m;
-    target_y = decision_target_y_m;
+    target_x = decision_target_x_cm;
+    target_y = decision_target_y_cm;
     target_yaw = decision_target_yaw_rad;
     target_valid = decision_target_valid;
     taskEXIT_CRITICAL();
@@ -299,12 +375,25 @@ void Decision_Update(void)
 
     if (state == DECISION_STATE_OFFLINE)
     {
-        Decision_EnterState(DECISION_STATE_SCAN_TARGET, now_tick);
-        state = DECISION_STATE_SCAN_TARGET;
+        if (decision_state_before_offline ==
+            DECISION_STATE_COMPLETE_TARGET)
+        {
+            Decision_EnterState(
+                DECISION_STATE_COMPLETE_TARGET,
+                now_tick);
+            state = DECISION_STATE_COMPLETE_TARGET;
+        }
+        else
+        {
+            Decision_EnterState(DECISION_STATE_SCAN_TARGET, now_tick);
+            state = DECISION_STATE_SCAN_TARGET;
+        }
+
         state_elapsed_ms = 0U;
     }
 
-    if ((state == DECISION_STATE_SCAN_TARGET) &&
+    if (((state == DECISION_STATE_SCAN_TARGET) ||
+         (state == DECISION_STATE_COMPLETE_TARGET)) &&
         (target_valid != 0U))
     {
         Decision_EnterState(DECISION_STATE_GO_TO_TARGET, now_tick);
@@ -320,95 +409,61 @@ void Decision_Update(void)
         state_elapsed_ms = 0U;
     }
 
+    Decision_ReadCurrentPose(&current_x_cm,
+                             &current_y_cm,
+                             &current_yaw_rad);
+
     switch (state)
     {
         case DECISION_STATE_SCAN_TARGET:
         {
             uint32_t scan_phase;
+            float scan_direction;
 
             scan_phase = state_elapsed_ms / DECISION_SCAN_REVERSE_MS;
 
             if ((scan_phase & 1U) == 0U)
             {
-                command.vz = DECISION_SCAN_YAW_RATE_RAD_S;
+                scan_direction = 1.0f;
             }
             else
             {
-                command.vz = -DECISION_SCAN_YAW_RATE_RAD_S;
+                scan_direction = -1.0f;
             }
 
+            decision_scan_yaw_rad = Decision_WrapPi(
+                decision_scan_yaw_rad +
+                scan_direction *
+                DECISION_SCAN_YAW_RATE_RAD_S * dt_s);
+
+            /*
+             * 扫描时目标 X/Y 跟随当前位置，只持续改变目标 Yaw，
+             * 因而底盘执行的是原地旋转搜索。
+             */
+            Decision_WriteTargetPose(current_x_cm,
+                                     current_y_cm,
+                                     decision_scan_yaw_rad);
             break;
         }
 
         case DECISION_STATE_GO_TO_TARGET:
         {
-            float dx_world;
-            float dy_world;
-            float dx_body;
-            float dy_body;
             float yaw_error;
-            float current_yaw;
-            float cos_yaw;
-            float sin_yaw;
-            float current_vx_body;
-            float current_vy_body;
-            float speed_norm;
             float distance;
 
-            dx_world = target_x - planar_motion.x_m;
-            dy_world = target_y - planar_motion.y_m;
-            distance = hypotf(dx_world, dy_world);
+            Decision_WriteTargetPose(target_x, target_y, target_yaw);
 
-            current_yaw = planar_motion.yaw_rad;
-            cos_yaw = cosf(current_yaw);
-            sin_yaw = sinf(current_yaw);
+            distance = hypotf(target_x - current_x_cm,
+                              target_y - current_y_cm);
+            yaw_error = Decision_WrapPi(target_yaw - current_yaw_rad);
 
-            dx_body =  cos_yaw * dx_world + sin_yaw * dy_world;
-            dy_body = -sin_yaw * dx_world + cos_yaw * dy_world;
-
-            current_vx_body =
-                cos_yaw * planar_motion.vx_mps +
-                sin_yaw * planar_motion.vy_mps;
-
-            current_vy_body =
-                -sin_yaw * planar_motion.vx_mps +
-                cos_yaw * planar_motion.vy_mps;
-
-            command.vx =
-                DECISION_GO_KP_XY * dx_body -
-                DECISION_GO_KD_XY * current_vx_body;
-
-            command.vy =
-                DECISION_GO_KP_XY * dy_body -
-                DECISION_GO_KD_XY * current_vy_body;
-
-            speed_norm = hypotf(command.vx, command.vy);
-
-            if (speed_norm > DECISION_GO_MAX_SPEED_MPS)
-            {
-                float scale =
-                    DECISION_GO_MAX_SPEED_MPS / speed_norm;
-
-                command.vx *= scale;
-                command.vy *= scale;
-            }
-
-            yaw_error = Decision_WrapPi(
-                target_yaw - planar_motion.yaw_rad);
-
-            command.vz = Decision_Clamp(
-                DECISION_GO_KP_YAW * yaw_error -
-                DECISION_GO_KD_YAW *
-                    planar_motion.last_yaw_rate_rad_s,
-                DECISION_GO_MAX_YAW_RATE_RAD_S);
-
-            if ((distance <= DECISION_ARRIVE_DISTANCE_M) &&
+            if ((distance <= DECISION_ARRIVE_DISTANCE_CM) &&
                 (fabsf(yaw_error) <= DECISION_ARRIVE_YAW_RAD))
             {
                 Decision_EnterState(DECISION_STATE_PUSH_TARGET, now_tick);
-                command.vx = 0.0f;
-                command.vy = 0.0f;
-                command.vz = 0.0f;
+                Decision_WriteTargetPose(decision_push_target_x_cm,
+                                         decision_push_target_y_cm,
+                                         decision_push_yaw_rad);
             }
 
             break;
@@ -416,43 +471,55 @@ void Decision_Update(void)
 
         case DECISION_STATE_PUSH_TARGET:
         {
-            float yaw_error;
+            float push_distance;
 
-            if (state_elapsed_ms >= DECISION_PUSH_TIME_MS)
+            Decision_WriteTargetPose(decision_push_target_x_cm,
+                                     decision_push_target_y_cm,
+                                     decision_push_yaw_rad);
+
+            push_distance = hypotf(
+                decision_push_target_x_cm - current_x_cm,
+                decision_push_target_y_cm - current_y_cm);
+
+            if ((push_distance <= DECISION_PUSH_ARRIVE_CM) ||
+                (state_elapsed_ms >= DECISION_PUSH_TIME_MS))
             {
                 Decision_ClearTarget();
-                Decision_EnterState(DECISION_STATE_SCAN_TARGET, now_tick);
-
-                command.vx = 0.0f;
-                command.vy = 0.0f;
-                command.vz = 0.0f;
-                break;
+                Decision_EnterState(
+                    DECISION_STATE_COMPLETE_TARGET,
+                    now_tick);
+                Decision_WriteCurrentAsTarget();
             }
 
-            yaw_error = Decision_WrapPi(
-                decision_push_yaw_rad - planar_motion.yaw_rad);
+            break;
+        }
 
-            command.vx = DECISION_PUSH_SPEED_MPS;
-            command.vy = 0.0f;
-            command.vz = Decision_Clamp(
-                DECISION_PUSH_KP_YAW * yaw_error -
-                DECISION_PUSH_KD_YAW *
-                    planar_motion.last_yaw_rate_rad_s,
-                DECISION_GO_MAX_YAW_RATE_RAD_S);
+        case DECISION_STATE_COMPLETE_TARGET:
+        {
+            if ((decision_complete_reported == 0U) &&
+                ((decision_last_report_tick == 0U) ||
+                 ((uint32_t)(now_tick - decision_last_report_tick) >=
+                  pdMS_TO_TICKS(DECISION_FEEDBACK_RETRY_MS))))
+            {
+                decision_last_report_tick = now_tick;
 
+                if (Referee_SendFeedback(current_x_cm,
+                                         current_y_cm,
+                                         current_yaw_rad) != 0U)
+                {
+                    decision_complete_reported = 1U;
+                }
+            }
+
+            Decision_WriteCurrentAsTarget();
             break;
         }
 
         case DECISION_STATE_OFFLINE:
         default:
         {
-            command.vx = 0.0f;
-            command.vy = 0.0f;
-            command.vz = 0.0f;
+            Decision_WriteCurrentAsTarget();
             break;
         }
     }
-
-    Decision_SetCommand(command.vx, command.vy, command.vz);
 }
-*/

@@ -24,5 +24,8 @@ extern void referee_data_solve(uint8_t *frame);
 
 void Get_REMOTE(float *vx, float *vy, float *yaw);
 void Get_FEEDBACK(float *vx, float *vy, float *yaw);
+uint8_t Referee_SendFeedback(float x_cm,
+                             float y_cm,
+                             float yaw_rad);
 
 #endif

@@ -22,18 +22,16 @@ typedef struct
 
     float vx_mps;                /* 世界坐标速度，m/s */
     float vy_mps;
+    float wz_mps;
 
     float ax_world_mps2;         /* 世界坐标加速度，m/s^2 */
     float ay_world_mps2;
-
-    uint16_t still_samples;
-    uint8_t attitude_valid;
 } PlanarMotion_t;
 
 extern PlanarMotion_t planar_motion;
 
 void PlanarMotion_Init(PlanarMotion_t *state,float dt,float Delta_X,float Delta_Y,float Delta_Z,float Delta_AX,float Delta_AY,float Delta_VX,float Delta_VY,float Delta_WZ,float Delta_GZ);
-void PlanarMotion_Reset(PlanarMotion_t *state, float yaw_rad);
+void PlanarMotion_Reset(PlanarMotion_t *state);
 void PlanarMotion_Update(PlanarMotion_t *state,float ax_mes,float ay_mes,float vx_mes,float vy_mes,float wz_mes,float gz_mes);
 
 #endif
