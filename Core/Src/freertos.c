@@ -19,7 +19,6 @@
 
 /* Includes ------------------------------------------------------------------*/
 #include "FreeRTOS.h"
-#include "cmsis_os2.h"
 #include "task.h"
 #include "main.h"
 #include "cmsis_os.h"
@@ -35,6 +34,7 @@
 #include "math.h"
 #include "Decision.h"
 #include "tim.h"
+#include "vl53l0x.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -130,7 +130,7 @@ const osThreadAttr_t Decision_Task_attributes = {
 osThreadId_t Laser_TaskHandle;
 const osThreadAttr_t Laser_Task_attributes = {
   .name = "Laser_Task",
-  .stack_size = 128 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityLow,
 };
 /* Definitions for MPU6050_Mutex */
@@ -554,10 +554,12 @@ void Decision(void *argument)
 void Laser(void *argument)
 {
   /* USER CODE BEGIN Laser */
+  vl53l0x_init(&vl53l0x_dev);
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+    vl53l0x_general_test(&vl53l0x_dev,Default_Mode);//默认模式测试
+    osDelay(10);
   }
   /* USER CODE END Laser */
 }
