@@ -512,7 +512,7 @@ void cpu_monitor(void *argument)
     osDelayUntil(tick);
     now_idletick=xTaskGetIdleRunTimeCounter();
     now_totaltick=getRunTimeCounterValue();
-    cpu_usage=100-100.0f*(float)(now_idletick-pre_idletick)/(float)(now_totaltick-pre_totaltick);
+    cpu_usage=100.0f-100.0f*(float)(now_idletick-pre_idletick)/(float)(now_totaltick-pre_totaltick);
     pre_totaltick=now_totaltick;
     pre_idletick=now_idletick;
   }
